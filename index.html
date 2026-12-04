@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EFH Heizungsbaustelle</title>
+<style>
+/* VOICE: technisch, ruhig, Werkstatt-Tablet
+   IDEA: ein Baustellen-Tablet, das über dem BIM-Modell schwebt
+   PICTURE: das 3D-Modell füllt den ganzen Schirm
+   COLOUR+TYPE: Beton-Grau, Vorlauf-Rot, Rücklauf-Blau; Inter
+   LAYOUT: Modell vollflächig, oben Titel, unten Bedienleiste, Info-Karte rechts */
+:root{color-scheme:light dark;--panel:rgba(22,26,31,.88);--ink:#eef2f5;--mute:#a9b4bf;--vl:#e0352b;--rl:#2f6fd6;--acc:#f2b632}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ec;font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0}
+#app canvas{display:block}
+.lbl{font:600 11px/1.2 Inter,system-ui,sans-serif;color:#fff;background:rgba(20,24,28,.78);padding:3px 6px;border-radius:5px;white-space:nowrap;pointer-events:none;transform:translateY(-14px)}
+.lbl.h{background:rgba(160,30,24,.85)}
+.lbl.f{background:rgba(120,86,20,.9)}
+#top{position:fixed;left:10px;top:10px;right:10px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+#title{background:var(--panel);padding:9px 12px;border-radius:10px;pointer-events:auto;max-width:520px}
+#title h1{font-size:16px;margin:0 0 2px}
+#title p{margin:0;color:var(--mute);font-size:12.5px}
+#load{color:var(--acc)}
+#bar{position:fixed;left:10px;right:10px;bottom:10px;background:var(--panel);border-radius:12px;padding:8px;display:grid;gap:6px}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:center}
+.row::-webkit-scrollbar{display:none}
+.row b{font-size:11.5px;color:var(--mute);font-weight:600;flex:none;width:62px}
+button{flex:none;font:inherit;font-size:13px;color:var(--ink);background:#2c333b;border:1px solid #3d4650;border-radius:8px;padding:0 11px;height:36px;cursor:pointer}
+button:hover{background:#38414b}
+button[aria-pressed=true]{background:#e9edf0;color:#15191d;border-color:#e9edf0}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#info{position:fixed;right:10px;top:78px;width:min(340px,calc(100% - 20px));background:var(--panel);border-radius:12px;padding:12px 14px;display:none;max-height:calc(100% - 250px);overflow:auto}
+#info.on{display:block}
+#info h2{font-size:15px;margin:0 0 4px;padding-right:28px}
+#info .k{color:var(--mute);font-size:12px;margin:0 0 6px}
+#info p{margin:0;font-size:13.5px}
+#info .x{position:absolute;right:6px;top:6px;height:30px;width:30px;padding:0}
+#chg{position:fixed;left:10px;top:84px;width:min(360px,calc(100% - 20px));background:var(--panel);border-radius:12px;padding:10px 14px;max-height:calc(100% - 260px);overflow:auto;display:none}
+#chg.on{display:block}
+#chg h3{font-size:13px;margin:10px 0 4px;color:var(--acc)}
+#chg ul{margin:0;padding-left:18px;font-size:13px}
+#chg li{margin:2px 0}
+.leg{display:flex;gap:10px;font-size:12px;color:var(--mute);flex:none;padding-left:4px}
+.leg i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:4px}
+
+#ctl,#tab{position:fixed;background:var(--panel);border-radius:12px;padding:12px 14px;display:none;overflow:auto}
+#ctl{right:10px;top:78px;width:min(360px,calc(100% - 20px));max-height:calc(100% - 250px)}
+#tab{left:10px;top:78px;width:min(440px,calc(100% - 20px));max-height:calc(100% - 250px)}
+#ctl.on,#tab.on{display:block}
+#ctl h2,#tab h2{font-size:15px;margin:0 0 2px;padding-right:30px}
+.sub{color:var(--mute);font-size:12px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.grid button,.st button{height:38px;padding:0 6px}
+.st{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.big{font:700 26px/1 Inter,system-ui;min-width:70px;text-align:center}
+.kv{display:grid;grid-template-columns:auto auto;gap:2px 12px;font-size:13px;margin:8px 0}
+.kv span:nth-child(odd){color:var(--mute)}
+.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ok{color:#7ddc8a}.hi{color:#ff8a7a}.lo{color:#8ab8ff}.warn{background:#5a1f1a;border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}
+table.t td,table.t th{padding:4px 4px;border-bottom:1px solid #39414a;text-align:left}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:#f2b632;height:28px}
+.tabs{display:flex;gap:6px;margin:6px 0}
+.bh{background:#2c333b;border-radius:8px;padding:8px;font-size:13px;margin:8px 0}
+.x2{position:absolute;right:6px;top:6px;height:30px;width:30px;padding:0}
+@media(max-width:600px){#ctl,#tab{top:56px;max-height:calc(100% - 230px)}}
+@media(max-width:600px){#title h1{font-size:14px}#title p{display:none}#info{top:auto;bottom:150px;max-height:40%}#chg{top:60px}}
+</style>
+<div id="app"></div>
+<div id="top">
+  <div id="title"><h1>EFH Heizungsbaustelle · Modellentwurf 6 · Simulation + VR</h1>
+  <p>Pumpen, STAD, Heizkörperventile und FBH-Verteiler antippen zum Einstellen. «Tablet» zeigt Kennlinie und Abgleich. <span id="load">Lade Modell …</span></p></div>
+</div>
+<div id="info"><button class="x" id="ix" aria-label="Schliessen">✕</button><h2 id="ih"></h2><div class="k" id="ik"></div><p id="ip"></p></div>
+<div id="chg">
+  <h3>Gebäude angepasst</h3>
+  <ul>
+    <li>Wohnzimmer EG (Nordhälfte) ausgeräumt: Sofas, Tische, Ofen, Figur entfernt</li>
+    <li>EG Wohnen als offener Rohbau-Bereich mit Bodenaufbau-Schnitt</li>
+    <li>OG Südfenster: bodentief → Brüstungsfenster</li>
+    <li>OG Lounge-Möbel (Egg Chairs, Teppich, Tisch) und Sonnenschirm entfernt, damit es auf der Quest flüssig läuft</li>
+  </ul>
+  <h3>Baufehler behoben</h3>
+  <ul>
+    <li>Küchen-Abluft sass neben dem Kochfeld → jetzt Haube direkt über dem Kochfeld</li>
+    <li>Lüftungsrohr lief schräg durch Decke, Treppe und Bett → neu im Deckenkoffer und Schacht im Gang</li>
+    <li>Abwasserleitung im OG lief offen über den Boden unter das Bett → entfernt</li>
+  </ul>
+  <h3>Neu: Haustechnik</h3>
+  <ul>
+    <li>Luft-Wasser-WP aussen auf Sockel, Kondensat ins Gebäude auf Trichter/Bodenablauf</li>
+    <li>Technischer Speicher und WP-Wassererwärmer, je mit Viertelschnitt</li>
+    <li>3-Weg-Umschaltventil Heizung/Warmwasser, Sicherheitsgruppe, MAG, Schlammabscheider</li>
+    <li>2 Heizgruppen mit Grundfos-Pumpe, Mischer und STAD</li>
+    <li>FBH-Verteilerkasten EG mit 7 Kreisen und TopMetern, 7 Heizkörper OG mit RA-N und RLV</li>
+  </ul>
+  <h3>Runde 2</h3>
+  <ul>
+    <li>Fenster durchsichtig (Glas aus dem IFC getrennt)</li>
+    <li>KG-Boden 10 cm tiefer: lichte Höhe KG 2.50 m (EG 2.50 m, OG 2.60 m waren schon ok)</li>
+    <li>Ladepumpe vor dem 3-Weg-Umschaltventil</li>
+    <li>Schlammabscheider oben angeschlossen, Topf hängt nach unten</li>
+    <li>Heizkörpergruppe ungemischt, FBH-Gruppe mit Mischer</li>
+    <li>FBH-Verteiler: Abgänge hinten runter, Kugelhähne am Eintritt</li>
+    <li>Heizkörper: Vorlauf und Rücklauf getrennt; Leitungen im Schacht und im Boden verdeckt</li>
+    <li>Bodenaufbau: Rohre quer zur Schnittkante</li>
+  </ul>
+  <h3>Runde 3</h3>
+  <ul>
+    <li>Fensteröffnungen in die Wände geschnitten: Fenster jetzt von aussen durchsichtig</li>
+    <li>Rundfenster OG entfernt, neue Rechteckfenster Nord in EG und OG über der WP</li>
+    <li>Kellertreppe auf den tieferen Kellerboden angepasst (alle Stufen gleich hoch)</li>
+  </ul>
+  <h3>Runde 4</h3>
+  <ul>
+    <li>Alle Fenster durch einfache, durchsichtige Fenster ersetzt</li>
+    <li>STAD in beiden Gruppen in den Pumpenkreis verschoben (über dem Mischer-Bypass)</li>
+    <li>FBH-Verteiler: Handräder statt Stellantriebe</li>
+  </ul>
+  <h3>Runde 5</h3>
+  <ul>
+    <li>Hydraulik-Simulation: Pumpen, STAD + TA-SCOPE, RA-N, RLV, TopMeter und Handräder einstellbar</li>
+    <li>Tablet mit Pumpenkennlinie, Betriebspunkt, Ist/Soll-Tabelle, Bauherr und Pfeifton</li>
+    <li>Pumpen ALPHA2 25-40 (FBH) und 25-60 (HK) realistisch mit Typenschild und Display</li>
+    <li>STAD DN 20 mit Schrägsitz, orangem Handrad und Messnippeln</li>
+    <li>Abgleichplan Heizung an der Wand im KG, Monteur-Avatar</li>
+  </ul>
+  <h3>Runde 6</h3>
+  <ul>
+    <li>STAD um 180° gedreht (Flussrichtung Rücklauf nach unten)</li>
+    <li>Monteur mit runden Formen</li>
+    <li>FBH: Rohr-Druckverlust Metaplex 16 × 2 realistisch (inkl. Bögen, 31 °C)</li>
+    <li>HK3: Heizlast 130 W (Aussenwand + Fenster), alles mit RA-N 15</li>
+    <li>VR-Modus für Meta Quest (WebXR)</li>
+  </ul>
+</div>
+<div id="ctl"><button class="x2" id="cx" aria-label="Schliessen">✕</button><div id="cb"></div></div>
+<div id="tab"><button class="x2" id="tx" aria-label="Schliessen">✕</button><div id="tbx"></div></div>
+<div id="bar">
+  <div class="row" id="views"><b>Ansicht</b></div>
+  <div class="row" id="cuts"><b>Schnitt</b></div>
+  <div class="row" id="tog"><b>Zeigen</b></div>
+</div>
+
+<script src="sim.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
+{
+const app=document.getElementById('app');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+app.appendChild(renderer.domElement);
+const lr=new CSS2DRenderer();lr.setSize(innerWidth,innerHeight);
+Object.assign(lr.domElement.style,{position:'absolute',inset:'0',pointerEvents:'none'});app.appendChild(lr.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdfe6ec);
+const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8070,0.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.3);sun.position.set(-12,25,18);scene.add(sun);
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.05,400);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
+// IFC coords (z up) inside root
+const root=new THREE.Group();root.rotation.x=-Math.PI/2;scene.add(root);
+const W=(x,y,z)=>new THREE.Vector3(x,z,-y);
+let OFFZ=0;const cats={};const reg=(o,cat)=>{o.position.z+=OFFZ;(cats[cat]=cats[cat]||[]).push(o);root.add(o);return o;};
+
+// ---------- materials ----------
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.05},o));
+const M={vl:mat(0xd7261e,{roughness:.4}),rl:mat(0x2363c9,{roughness:.4}),ins:mat(0x262626,{roughness:.9}),chrome:mat(0xdde2e6,{metalness:.95,roughness:.2}),
+brass:mat(0xc9a243,{metalness:.8,roughness:.3}),white:mat(0xf4f4f1),grey:mat(0x9aa1a8),dark:mat(0x30353a),redh:mat(0xd22a20),
+gf:mat(0xc8231f,{roughness:.35}),gfd:mat(0x1d1f22),conc:mat(0xa9a59d,{roughness:.95}),kond:mat(0x7b8086),steel:mat(0x7f8a94,{metalness:.6,roughness:.4}),
+pu:mat(0xf1c84b,{roughness:.8}),tank:mat(0x8b96a0,{metalness:.5,roughness:.4,side:THREE.DoubleSide}),jacket:mat(0xe9e7e2),
+kw:mat(0x2f9b5b),ww:mat(0xe08a2c),stad:mat(0xb8432e,{metalness:.4,roughness:.4}),eps:mat(0xeeeeea,{roughness:.95}),foil:mat(0xbfc6cc,{metalness:.5,roughness:.5}),
+anh:mat(0xd9cdb5,{roughness:.95}),tile:mat(0x8e9399,{roughness:.4}),parq:mat(0xc39a62,{roughness:.6}),ferm:mat(0xcfc6b8,{roughness:.9}),
+pex:mat(0xe24a2a,{roughness:.5}),rand:mat(0xb7d7ef,{roughness:.9}),glass:mat(0x9fc8e0,{transparent:true,opacity:.35,roughness:.05}),frame:mat(0xf2f2f2),
+hk:mat(0xf7f7f5,{roughness:.35}),mag:mat(0xc22a24,{roughness:.4}),wpbody:mat(0xe9ebec,{roughness:.35}),wpdark:mat(0x4a5057)};
+
+// ---------- geometry helpers (IFC coords) ----------
+function info(o,name,kind,text){o.userData.info={name,kind,text};o.traverse(c=>{if(c.isMesh)c.userData.info=o.userData.info;});return o;}
+function box(x0,y0,z0,x1,y1,z1,m){const g=new THREE.BoxGeometry(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0));const o=new THREE.Mesh(g,m);o.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);return o;}
+const UP=new THREE.Vector3(0,1,0);
+function seg(p,q,r,m,s=14){const a=new THREE.Vector3(...p),b=new THREE.Vector3(...q);const d=b.clone().sub(a);const L=d.length();if(L<1e-6)return null;
+ const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,s,1,true),m);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(UP,d.normalize());return o;}
+function ball(p,r,m){const o=new THREE.Mesh(new THREE.SphereGeometry(r,12,8),m);o.position.set(...p);return o;}
+function pipe(pts,r,m){const g=new THREE.Group();for(let i=0;i<pts.length-1;i++){const s=seg(pts[i],pts[i+1],r,m);if(s)g.add(s);if(i>0)g.add(ball(pts[i],r,m));}return g;}
+function cylZ(x,y,z0,z1,r,m,s=24){const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,z1-z0,s),m);o.rotation.x=Math.PI/2;o.position.set(x,y,(z0+z1)/2);return o;}
+function cylAxis(p,dir,len,r,m,s=20){const d=new THREE.Vector3(...dir).normalize();const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,s),m);o.quaternion.setFromUnitVectors(UP,d);o.position.set(p[0]+d.x*len/2,p[1]+d.y*len/2,p[2]+d.z*len/2);return o;}
+function label(text,p,cls=''){const d=document.createElement('div');d.className='lbl '+cls;d.textContent=text;const o=new CSS2DObject(d);p=[p[0],p[1],p[2]+OFFZ];o.position.set(...p);o.userData.lz=p[2];labels.push(o);root.add(o);return o;}
+const labels=[];
+function textTex(lines,w=512,h=640,title){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fbfbf7';g.fillRect(0,0,w,h);
+ g.fillStyle='#111';g.font='bold 30px Inter,Arial';g.fillText(title,24,48);g.font='22px Inter,Arial';let y=96;for(const l of lines){g.fillText(l,24,y);y+=36;}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
+
+// ---------- valves & small parts ----------
+function ballValve(p,axis,handle,m=M.redh){const g=new THREE.Group();g.add(cylAxis([p[0]-axis[0]*.035,p[1]-axis[1]*.035,p[2]-axis[2]*.035],axis,.07,.022,M.brass));
+ g.add(box(p[0]-.005,p[1]-.005,p[2],p[0]+.005+handle[0]*.09,p[1]+.005+handle[1]*.09,p[2]+.012+handle[2]*.09,m));return g;}
+function gauge(p,face,r=.045,txt){const g=new THREE.Group();const d=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.025,28),M.dark);d.quaternion.setFromUnitVectors(UP,new THREE.Vector3(...face));d.position.set(...p);g.add(d);
+ const f=new THREE.Mesh(new THREE.CircleGeometry(r*.85,28),M.white);const n=new THREE.Vector3(...face);f.position.set(p[0]+n.x*.0135,p[1]+n.y*.0135,p[2]+n.z*.0135);f.lookAt(f.position.clone().add(n));g.add(f);return g;}
+
+
+// ---------- Simulation-Objekte ----------
+const CTL={pump:{},stad:{},head:{},float:{},hand:{}};
+function ctl(o,c){o.traverse(m=>{if(m.isMesh)m.userData.ctl=c;});return o;}
+function canvasTex(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return {t,c,g};}
+function alpha2(type){
+ const g=new THREE.Group();const cast=mat(0x2a2c2f,{roughness:.7,metalness:.3}),red=mat(0xc8201f,{roughness:.35}),face=mat(0x1f2226,{roughness:.4});
+ const vol=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.075,28),cast);vol.rotation.z=Math.PI/2;g.add(vol);
+ g.add(cylZ(0,0,-.09,.09,.029,cast));
+ for(const z of [-.09,.09]){const h=new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,.026,6),M.brass);h.rotation.x=Math.PI/2;h.position.z=z+(z<0?-.013:.013);g.add(h);}
+ const mot=new THREE.Mesh(new THREE.CylinderGeometry(.052,.056,.085,32),red);mot.rotation.z=-Math.PI/2;mot.position.x=.08;g.add(mot);
+ for(let i=0;i<12;i++){const a=i/12*Math.PI*2;const r=new THREE.Mesh(new THREE.BoxGeometry(.07,.005,.012),red);r.position.set(.08,Math.cos(a)*.056,Math.sin(a)*.056);r.rotation.x=a;g.add(r);}
+ const cb=new THREE.Mesh(new THREE.BoxGeometry(.04,.118,.118),face);cb.position.x=.1425;g.add(cb);
+ const tx=canvasTex(256,256);const fp=new THREE.Mesh(new THREE.PlaneGeometry(.112,.112),new THREE.MeshBasicMaterial({map:tx.t}));fp.position.x=.1641;fp.rotation.set(Math.PI/2,Math.PI/2,0);g.add(fp);
+ const bt=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,.006,16),mat(0x9aa1a8));bt.rotation.z=Math.PI/2;bt.position.set(.165,.04,-.045);g.add(bt);
+ const np=canvasTex(256,128);{const c=np.g;c.fillStyle='#f2f2ee';c.fillRect(0,0,256,128);c.fillStyle='#111';c.font='bold 26px Arial';c.fillText('GRUNDFOS',10,30);c.font='bold 22px Arial';c.fillText('ALPHA2 '+type+' 180',10,62);c.font='16px Arial';c.fillText('230 V · 50 Hz · PN 10 · TF 110',10,90);c.fillText(type.endsWith('60')?'P1 3–34 W · Hmax 6 m':'P1 3–22 W · Hmax 4 m',10,114);np.t.needsUpdate=true;}
+ const pl=new THREE.Mesh(new THREE.PlaneGeometry(.07,.035),new THREE.MeshBasicMaterial({map:np.t}));pl.position.set(.08,0,.0575);g.add(pl);
+ function draw(mode,watt){const c=tx.g;c.fillStyle='#1d2024';c.fillRect(0,0,256,256);c.fillStyle='#c8201f';c.fillRect(0,0,256,40);c.fillStyle='#fff';c.font='bold 24px Arial';c.fillText('GRUNDFOS',12,29);c.font='bold 18px Arial';c.fillText('ALPHA2',168,28);
+  c.fillStyle='#0b0d0e';c.fillRect(28,52,200,62);c.fillStyle='#7dff9a';c.font='bold 42px monospace';c.textAlign='right';c.fillText(Math.round(watt)+' W',214,98);c.textAlign='left';
+  [['PP1','PP2','PP3'],['CP1','CP2','CP3'],['I','II','III']].forEach((row,r)=>row.forEach((m,k)=>{const x=30+k*72,y=150+r*30;const on=m===mode;c.fillStyle=on?'#ffb000':'#3a3f45';c.beginPath();c.arc(x,y-6,7,0,7);c.fill();c.fillStyle=on?'#fff':'#9aa3ab';c.font=(on?'bold ':'')+'17px Arial';c.fillText(m,x+12,y);}));
+  c.fillStyle='#9aa3ab';c.font='16px Arial';c.fillText(type+' 180',78,244);tx.t.needsUpdate=true;}
+ draw('III',30);return {g,draw};}
+function stadValve(){
+ const g=new THREE.Group();const am=mat(0xb48a4e,{metalness:.7,roughness:.35});
+ const body=new THREE.Mesh(new THREE.SphereGeometry(.034,20,14),am);body.scale.set(1,1,1.3);g.add(body);
+ g.add(cylZ(0,0,-.07,.07,.024,am));
+ for(const z of [-.07,.07]){const h=new THREE.Mesh(new THREE.CylinderGeometry(.031,.031,.02,6),am);h.rotation.x=Math.PI/2;h.position.z=z;g.add(h);}
+ const dir=new THREE.Vector3(1,0,1).normalize();g.add(cylAxis([0,0,0],[1,0,1],.08,.017,am));
+ const hw=new THREE.Group();hw.position.copy(dir.clone().multiplyScalar(.095));hw.quaternion.setFromUnitVectors(UP,dir);
+ hw.add(new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.03,28),mat(0xe8762c,{roughness:.5})));
+ for(let i=0;i<14;i++){const a=i/14*Math.PI*2;const rb=new THREE.Mesh(new THREE.BoxGeometry(.008,.03,.008),mat(0xcf641c));rb.position.set(Math.cos(a)*.04,0,Math.sin(a)*.04);hw.add(rb);}
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.008,28),mat(0x8d949b));cap.position.y=.019;hw.add(cap);
+ const tx=canvasTex(128,128);const fc=new THREE.Mesh(new THREE.CircleGeometry(.026,28),new THREE.MeshBasicMaterial({map:tx.t}));fc.position.y=.0236;fc.rotation.x=-Math.PI/2;hw.add(fc);g.add(hw);
+ [[-1,0xd62b22],[1,0x2a5bc4]].forEach(([s,c])=>{g.add(cylAxis([0,s*.025,-.015*s],[0,s,0],.03,.0075,am));g.add(cylAxis([0,s*.055,-.015*s],[0,s,0],.014,.0095,mat(c)));});
+ function draw(t){const c=tx.g;c.fillStyle='#e9ecee';c.fillRect(0,0,128,128);c.fillStyle='#111';c.textAlign='center';c.font='bold 46px monospace';c.fillText(t.toFixed(1),64,78);c.font='bold 15px Arial';c.fillText('STAD 20',64,106);tx.t.needsUpdate=true;}
+ draw(4);return {g,draw};}
+
+// ===================== WÄRMEPUMPE AUSSEN =====================
+{
+ const g=new THREE.Group();
+ g.add(box(5.85,12.75,-0.62,7.15,13.45,-0.36,M.conc));
+ const s=info(box(5.85,12.75,-0.62,7.15,13.45,-0.36,M.conc),'Betonsockel','Neu · Aussen','Freistehender Sockel ca. 130 × 70 cm, 26 cm über Terrain. Kein Wandkonsolen-Montage: so wird kein Körperschall ins Mauerwerk übertragen. Darunter Kiesbett für das Abtauwasser.');
+ reg(s,'heizung');
+ const u=new THREE.Group();
+ u.add(box(5.95,12.9,-0.30,7.05,13.35,0.66,M.wpbody));
+ u.add(box(5.93,12.88,0.64,7.07,13.37,0.70,M.wpdark));
+ for(const fx of [6.1,6.9])u.add(box(fx-.05,12.95,-0.36,fx+.05,13.3,-0.30,M.dark));
+ const grill=new THREE.Mesh(new THREE.RingGeometry(.29,.31,40),M.dark);
+ const fg=new THREE.Group();fg.add(new THREE.Mesh(new THREE.CircleGeometry(.3,40),M.wpdark));fg.add(grill);for(let i=1;i<4;i++)fg.add(new THREE.Mesh(new THREE.RingGeometry(i*.075,i*.075+.008,40),M.grey));
+ fg.position.set(6.5,13.352,0.18);fg.rotation.x=-Math.PI/2;u.add(fg);
+ for(let i=0;i<12;i++)u.add(box(5.98,12.89,-0.25+i*.075,7.02,12.895,-0.22+i*.075,M.grey)); // evaporator fins (south face)
+ info(u,'Luft-Wasser-Wärmepumpe (Monoblock)','Neu · Aussen','Aussen aufgestellt auf eigenem Sockel, Ventilator bläst vom Haus weg nach Norden. Vorlauf und Rücklauf laufen gedämmt im Erdreich (frostfrei) zur Kellerwand und durch eine dichte Hauseinführung in die Technikzentrale.');
+ reg(u,'heizung');
+ label('Luft-Wasser-WP',[6.5,13.1,0.85],'h');
+ // underground lines
+ const vl=pipe([[6.30,13.1,-0.30],[6.30,13.1,-1.40],[6.30,11.55,-1.40]],.045,M.ins);
+ const rl=pipe([[6.50,13.1,-0.30],[6.50,13.1,-1.40],[6.50,11.55,-1.40]],.045,M.ins);
+ info(vl,'WP-Leitungen im Erdreich','Neu · Aussen','Vor- und Rücklauf, werkseitig gedämmte Erdleitung, frostfrei verlegt und durch eine druckwasserdichte Hauseinführung (Ringraumdichtung) in die Kellerwand.');
+ info(rl,'WP-Leitungen im Erdreich','Neu · Aussen',vl.userData.info.text);
+ reg(vl,'heizung');reg(rl,'heizung');
+ const k=pipe([[6.82,13.15,-0.30],[6.82,13.15,-1.70],[6.80,11.55,-1.70]],.02,M.kond);
+ info(k,'Kondensatleitung','Neu · Aussen → Keller','Das Kondensat aus der Wanne der WP läuft mit Gefälle frostfrei unter Terrain ins Gebäude und endet mit freiem Auslauf über dem Trichtersiphon im Technikraum. Im Winter fällt viel Abtauwasser an – ein Einfrieren der Leitung würde die WP stören.');
+ reg(k,'heizung');label('Kondensat ins Gebäude',[6.9,12.4,-1.6]);
+}
+
+// ===================== TECHNIKZENTRALE KG =====================
+// KG-Boden um 10 cm abgesenkt (lichte Höhe 2.50 m): alles im KG wird um -0.10 verschoben
+OFFZ=-0.10;
+{
+ for(const x of [6.30,6.50,6.80]){const r=new THREE.Mesh(new THREE.TorusGeometry(.065,.015,8,20),M.dark);r.position.set(x,11.56,x===6.8?-1.6:-1.3);r.rotation.x=Math.PI/2;reg(info(r,'Hauseinführung','Neu','Druckwasserdichte Mauerdurchführung mit Ringraumdichtung.'),'heizung');}
+ const k=pipe([[6.80,11.55,-1.60],[6.80,11.45,-1.60],[6.80,11.45,-2.00],[7.40,11.45,-2.00],[7.40,11.33,-2.00]],.02,M.kond);
+ reg(info(k,'Kondensatleitung','Neu · Technik KG','Endet mit freiem Auslauf über dem Trichtersiphon.'),'heizung');
+}
+const FL=-2.70;
+// --- tank with quarter cut ---
+function tank(cx,cy,z0,H,rOut,rIn,hot){
+ const g=new THREE.Group();const ts=Math.PI/4,tl=1.5*Math.PI;
+ const jacket=new THREE.Mesh(new THREE.CylinderGeometry(rOut,rOut,H,48,1,false,ts,tl),M.jacket);g.add(jacket);
+ // inner wall with temperature stratification colours
+ const ig=new THREE.CylinderGeometry(rIn,rIn,H-.08,48,12,true,ts,tl);const col=[];const pos=ig.attributes.position;
+ for(let i=0;i<pos.count;i++){const t=(pos.getY(i)+(H-.08)/2)/(H-.08);const c=new THREE.Color().lerpColors(new THREE.Color(0x3b74d8),new THREE.Color(hot),Math.pow(t,1.6));col.push(c.r,c.g,c.b);}
+ ig.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+ g.add(new THREE.Mesh(ig,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.5,metalness:.2})));
+ // cut faces: insulation (PU yellow) + steel edge
+ for(const a of [ts,ts+tl]){
+  const f=new THREE.Mesh(new THREE.PlaneGeometry(rOut-rIn,H),M.pu);f.material=M.pu.clone();f.material.side=THREE.DoubleSide;
+  const rm=(rOut+rIn)/2;f.position.set(Math.sin(a)*rm,0,Math.cos(a)*rm);f.rotation.y=a+Math.PI/2;g.add(f);}
+ // bottom/top plates inside
+ for(const yy of [-(H-.08)/2,(H-.08)/2]){const d=new THREE.Mesh(new THREE.CylinderGeometry(rIn,rIn,.01,48,1,false,ts,tl),M.tank);d.position.y=yy;g.add(d);}
+ g.rotation.x=Math.PI/2;g.position.set(cx,cy,z0+H/2);
+ const w=new THREE.Group();w.add(g);
+ for(let i=0;i<3;i++){const a=i*2.1+.4;w.add(cylZ(cx+Math.sin(a)*rOut*.7,cy-Math.cos(a)*rOut*.7,FL,z0,.025,M.steel,10));}
+ return w;
+}
+// Speicher
+{
+ const cx=5.0,cy=10.6,z0=-2.62,H=1.55,rO=.375,rI=.33;
+ const t=tank(cx,cy,z0,H,rO,rI,0xd23a2a);
+ // stubs
+ const stubs=[[cx+rO,cy,-1.25,1,'vl'],[cx-rO,cy,-2.45,-1,'rl'],[cx+rO,cy,-2.45,1,'rl']];
+ for(const s of stubs)t.add(seg([s[0]-s[3]*.06,s[1],s[2]],[s[0]+s[3]*.08,s[1],s[2]],.03,M.steel));
+ // sensor sleeves facing west-south
+ for(const z of [-1.35,-1.85,-2.30]){t.add(seg([cx-.2,cy-.3,z],[cx-.25,cy-.36,z],.012,M.chrome));t.add(gauge([cx-.27,cy-.39,z],[-.6,-.8,0],.035));}
+ t.add(cylZ(cx,cy,z0+H,z0+H+.12,.02,M.chrome));t.add(cylZ(cx,cy,z0+H+.12,z0+H+.17,.03,M.brass)); // Entlüfter
+ info(t,'Technischer Speicher 300 l','Neu · Technik KG','Viertelschnitt zeigt Dämmung (gelb) und die Temperaturschichtung (oben warm, unten kalt). Anschluss im Dreipunkt-Prinzip: oben ein gemeinsamer Vorlauf-Stutzen (WP-Vorlauf und Gruppen-Vorlauf über T-Stück), unten Rücklauf von den Gruppen und Rücklauf zur WP. Der obere warme Stutzen hat einen Thermosiphon gegen Eigenzirkulation – unten (kalt) ist keiner nötig.');
+ reg(t,'heizung');label('Technischer Speicher',[cx,cy,-0.95],'h');
+ // thermosiphon on VL stub + Dreipunkt T
+ const ts=pipe([[cx+rO+.08,cy,-1.25],[5.55,cy,-1.25],[5.55,cy,-1.55],[5.65,cy,-1.55],[5.65,cy,-0.95]],.022,M.vl);
+ info(ts,'Thermosiphon Vorlauf','Neu · Technik KG','Der Leitungsbogen führt zuerst nach unten und dann wieder hoch. Warmes Wasser steigt nicht von selbst in die Leitung – so gibt es keine Einrohrzirkulation und keine Wärmeverluste aus dem Speicher.');
+ reg(ts,'heizung');label('Thermosiphon',[5.6,cy-.05,-1.6],'f');
+ // Speicher RL to WP with Schlammabscheider
+ const r1=pipe([[cx+rO+.08,cy,-2.45],[5.9,cy,-2.45],[5.9,cy,-1.95],[5.9,11.2,-1.95],[6.5,11.2,-1.95]],.022,M.rl);reg(info(r1,'Rücklauf Speicher → Wärmepumpe','Neu','Kältestes Wasser unten aus dem Speicher, über den Schlammabscheider zurück zur WP.'),'heizung');
+ const sa=new THREE.Group();sa.add(cylZ(6.22,11.2,-1.99,-1.95,.03,M.brass));sa.add(cylZ(6.22,11.2,-2.36,-1.99,.055,M.dark));sa.add(cylZ(6.22,11.2,-2.12,-2.02,.058,M.grey));
+ sa.add(ballValve([6.22,11.2,-2.40],[0,0,1],[1,0,0],M.redh));
+ reg(info(sa,'Schlamm- und Magnetitabscheider','Neu','Im gemeinsamen Rücklauf vor der WP, oben angeschlossen, der Abscheidetopf hängt nach unten. Schmutz und Magnetit sinken in den Topf, unten Entleerhahn zum Ausspülen.'),'heizung');label('Schlammabscheider',[6.22,11.2,-2.5]);
+ // KFE at bottom
+ reg(info(ballValve([cx-.12,cy-.33,-2.56],[0,-1,0],[0,-1,0],M.redh),'KFE-Hahn Speicher','Neu','Füll- und Entleerhahn zum Befüllen und Entleeren.'),'heizung');
+}
+// 3-way diverter + WP lines inside
+{
+ const vl=pipe([[6.30,11.55,-1.30],[6.30,11.2,-1.30],[6.30,11.2,-0.99]],.025,M.vl);reg(info(vl,'Vorlauf von der Wärmepumpe','Neu',''),'heizung');
+ const rl=pipe([[6.50,11.2,-1.95],[6.50,11.2,-1.30],[6.50,11.55,-1.30]],.025,M.rl);reg(info(rl,'Rücklauf zur Wärmepumpe','Neu',''),'heizung');
+ const lp=new THREE.Group();const LPA=alpha2('25-60');LPA.draw('CP2',18);LPA.g.rotation.x=-Math.PI/2;LPA.g.position.set(6.30,11.36,-1.30);lp.add(LPA.g);
+ lp.add(ballValve([6.30,11.51,-1.30],[0,1,0],[0,0,1]));
+ reg(info(lp,'Ladepumpe WP-Kreis (Grundfos ALPHA2 25-60)','Neu · Technik KG','Fördert das Wasser von der WP über das 3-Weg-Umschaltventil entweder in den Speicher oder durch das Register des Wassererwärmers. Beidseitig absperrbar.'),'heizung');
+ label('Ladepumpe',[6.42,11.38,-1.45]);
+ const v=new THREE.Group();v.add(box(6.25,11.15,-0.99,6.35,11.25,-0.91,M.brass));v.add(box(6.22,11.12,-0.91,6.38,11.28,-0.75,M.white));v.add(box(6.24,11.11,-0.86,6.36,11.115,-0.80,M.dark));
+ reg(info(v,'3-Weg-Umschaltventil','Neu · Technik KG','Schaltet den WP-Vorlauf um: Weg A in den Heizbetrieb (Speicher und Gruppen), Weg B auf das Register im Wassererwärmer. Die WP lädt das Warmwasser immer mit voller Leistung und vorrangig.'),'heizung');
+ label('3-Weg-Umschaltventil',[6.3,11.2,-0.70],'h');
+ const a=pipe([[6.25,11.2,-0.95],[5.65,11.2,-0.95],[5.65,10.6,-0.95]],.025,M.vl);reg(info(a,'Weg A: Heizbetrieb','Neu',''),'heizung');
+ const b=pipe([[6.35,11.2,-0.95],[8.05,11.2,-0.95],[8.05,11.2,-2.05],[8.05,10.6,-2.05],[8.05,10.6,-1.75],[8.05,10.32,-1.75]],.022,M.vl);
+ reg(info(b,'Weg B: Register Wassererwärmer mit Thermosiphon','Neu','Vor dem Register-Eintritt führt die Leitung nach unten und wieder hoch (Thermosiphon), damit im Heizbetrieb kein Warmwasser in die Leitung zurückströmt.'),'heizung');
+ label('Thermosiphon',[8.05,10.9,-2.1],'f');
+ const br=pipe([[8.05,10.32,-2.40],[8.05,10.75,-2.40],[5.9,10.75,-2.40],[5.9,10.75,-1.95]],.022,M.rl);reg(info(br,'Rücklauf Register','Neu',''),'heizung');
+ // safety group on WP VL
+ const sv=new THREE.Group();sv.add(seg([6.30,11.2,-1.15],[6.30,11.05,-1.15],.015,M.brass));sv.add(box(6.27,11.0,-1.2,6.33,11.06,-1.1,M.brass));sv.add(cylZ(6.30,11.03,-1.1,-1.02,.025,M.redh));
+ sv.add(pipe([[6.30,11.0,-1.18],[6.30,11.0,-1.95],[7.40,11.0,-1.95],[7.40,11.27,-1.95]],.016,M.kond));
+ reg(info(sv,'Sicherheitsventil 3 bar','Neu','Sitzt ohne Absperrung am Wärmeerzeuger. Die Abblaseleitung endet sichtbar mit freiem Auslauf über dem Trichtersiphon – so sieht man, wenn das Ventil tropft.'),'heizung');
+ label('Sicherheitsventil 3 bar',[6.3,10.95,-1.25]);
+ const mn=new THREE.Group();mn.add(seg([6.30,11.2,-1.10],[6.16,11.2,-1.10],.01,M.brass));mn.add(gauge([6.14,11.18,-1.10],[0,-1,0],.045));
+ reg(info(mn,'Manometer Anlagendruck','Neu','Zeigt den Anlagendruck (kalt ca. 1,2–1,5 bar). Später im VR: Druck ablesen und nachfüllen.'),'heizung');
+ // MAG
+ const mg=new THREE.Group();mg.add(cylZ(5.62,11.35,-2.08,-1.63,.18,M.mag,32));mg.add(box(5.57,11.52,-1.9,5.67,11.55,-1.8,M.dark));
+ mg.add(pipe([[5.62,11.35,-2.08],[5.62,11.35,-2.20],[6.05,11.35,-2.20],[6.05,11.2,-2.20],[6.05,11.2,-1.95]],.012,M.chrome));mg.add(box(5.82,11.32,-2.23,5.88,11.38,-2.17,M.brass));
+ reg(info(mg,'Membran-Ausdehnungsgefäss 35 l','Neu','Nimmt die Volumenausdehnung des Heizwassers auf. Angeschlossen im Rücklauf mit Kappenventil (gegen unbeabsichtigtes Schliessen gesichert).'),'heizung');
+ label('Ausdehnungsgefäss',[5.62,11.35,-1.5]);
+ // funnel + floor drain
+ const fd=new THREE.Group();const cone=new THREE.Mesh(new THREE.CylinderGeometry(.065,.025,.14,24,1,true),M.grey);cone.material=M.grey.clone();cone.material.side=THREE.DoubleSide;cone.rotation.x=Math.PI/2;cone.position.set(7.4,11.3,-2.15);fd.add(cone);
+ fd.add(seg([7.4,11.3,-2.22],[7.4,11.3,-2.62],.025,M.grey));fd.add(box(7.31,11.21,-2.70,7.49,11.39,-2.675,M.dark));
+ reg(info(fd,'Trichtersiphon und Bodenablauf','Neu','Hierhin führen Kondensat der WP und die Abblaseleitungen der Sicherheitsventile – jeweils mit freiem Auslauf (Luftstrecke) über dem Trichter, wie es sich gehört.'),'heizung');
+ label('Trichter / Bodenablauf',[7.4,11.3,-1.85]);
+}
+// Wassererwärmer
+{
+ const cx=8.24,cy=9.89,z0=-2.62,H=1.67,rO=.35,rI=.31;
+ const t=tank(cx,cy,z0,H,rO,rI,0xe0602a);
+ // register helix
+ const pts=[];const turns=5,zA=-2.40,zB=-1.75;for(let i=0;i<=turns*36;i++){const a=i/36*2*Math.PI;pts.push(new THREE.Vector3(cx+Math.cos(a)*.22,cy+Math.sin(a)*.22,zA+(zB-zA)*i/(turns*36)));}
+ const hel=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),400,.016,8),M.chrome);t.add(hel);
+ t.add(seg([cx+.22*Math.cos(0),cy,zA],[8.05,cy+.22,zA],.016,M.chrome));
+ t.add(seg([8.05,cy+.22,-1.75],[8.05,10.32,-1.75],.02,M.steel));t.add(seg([8.05,cy+.22,-2.40],[8.05,10.32,-2.40],.02,M.steel));
+ t.add(seg([cx,cy,z0+H],[cx,cy,z0+H-.9],.012,M.grey)); // anode
+ t.add(seg([cx-.2,cy-.25,-1.5],[cx-.25,cy-.31,-1.5],.012,M.chrome));t.add(gauge([cx-.27,cy-.33,-1.5],[-.6,-.8,0],.035));
+ info(t,'Wassererwärmer 300 l mit Glattrohr-Register','Neu · Technik KG','Ersetzt den bisherigen Elektro-Wassererwärmer. Viertelschnitt: innen sieht man das Register (Wärmetauscher-Spirale), über das die WP das Trinkwasser erwärmt, dazu Schutzanode und Fühlerhülse. Register-Vorlauf oben, Rücklauf unten – beide nach hinten zum 3-Weg-Umschaltventil.');
+ reg(t,'heizung');label('Wassererwärmer mit Register',[cx,cy,-0.80],'h');
+ const out=pipe([[cx,cy,z0+H],[cx,cy,-0.88],[cx,9.45,-0.88],[cx,9.45,-1.2],[cx,9.25,-1.2],[cx,9.25,-0.35]],.02,M.ww);
+ reg(info(out,'Warmwasser-Austritt mit Thermosiphon','Neu','Auch auf der Trinkwasserseite: Bogen nach unten und wieder hoch, damit das heisse Wasser nicht in die Leitung aufsteigt und auskühlt.'),'heizung');
+ label('Thermosiphon WW',[cx,9.35,-1.3],'f');
+ const kw=new THREE.Group();kw.add(box(7.69,9.85,-1.7,7.77,9.93,-1.55,M.brass));kw.add(cylZ(7.73,9.80,-1.62,-1.56,.025,M.redh));
+ reg(info(kw,'Sicherheitsgruppe Kaltwasser','Neu','Im Kaltwasserzulauf zum Wassererwärmer: Absperrung, Rückflussverhinderer und Sicherheitsventil 6 bar.'),'heizung');
+}
+// WP controller
+{
+ const c=new THREE.Group();c.add(box(3.96,10.35,-1.65,4.06,10.85,-1.15,M.white));
+ const sc=new THREE.Mesh(new THREE.PlaneGeometry(.30,.18),new THREE.MeshBasicMaterial({map:textTex(['Aussen   2 °C','Vorlauf  34 °C','WW      48 °C','Modus   Heizen'],512,300,'WP-Regler')}));
+ sc.position.set(4.065,10.6,-1.33);sc.rotation.set(Math.PI/2,Math.PI/2,0);c.add(sc);
+ reg(info(c,'WP-Regler','Neu · Technik KG','Steuerung der Wärmepumpe mit Aussenfühler, Speicher- und WW-Fühler. Hier kommen später Funktionen dazu (Heizkurve, WW-Ladung, Fehlermeldungen).'),'heizung');
+ label('WP-Regler',[4.0,10.6,-1.05]);
+}
+// distribution bar + 2 groups
+const groups=[{key:'fbh',ptype:'25-40',n:'Gruppe 1 · Fussbodenheizung',mix:true,yv:7.30,yr:7.62,zv:-0.55,zr:-0.62,xv:8.95,yvR:6.33,xr:9.00,yrR:6.27,mode:'Konstantdruck Δp-c'},
+              {key:'hk',ptype:'25-60',n:'Gruppe 2 · Heizkörper',mix:false,yv:8.40,yr:8.72,zv:-0.69,zr:-0.76,xv:8.92,yvR:7.68,xr:9.00,yrR:7.68,mode:'Proportionaldruck Δp-v'}];
+{
+ const vb=pipe([[4.12,7.0,-2.15],[4.12,9.7,-2.15]],.035,M.vl),rb=pipe([[4.30,7.0,-2.32],[4.30,9.7,-2.32]],.035,M.rl);
+ reg(info(vb,'Verteilbalken Vorlauf','Neu',''),'heizung');reg(info(rb,'Verteilbalken Rücklauf','Neu',''),'heizung');
+ const f1=pipe([[5.65,10.6,-0.95],[5.65,9.95,-0.95],[4.12,9.95,-0.95],[4.12,9.95,-2.15],[4.12,9.7,-2.15]],.025,M.vl);reg(info(f1,'Vorlauf Speicher → Verteilbalken','Neu',''),'heizung');
+ const f2=pipe([[4.30,9.7,-2.32],[4.30,10.6,-2.32],[4.30,10.6,-2.45],[4.545,10.6,-2.45]],.025,M.rl);reg(info(f2,'Rücklauf Verteilbalken → Speicher','Neu',''),'heizung');
+ label('Verteilbalken',[4.2,7.0,-2.15]);
+ for(const G of groups){
+  const x=4.30;const g=new THREE.Group();
+  g.add(pipe([[4.12,G.yv,-2.15],[x,G.yv,-2.15],[x,G.yv,-1.0],[x,G.yv,G.zv]],.02,M.vl));
+  g.add(pipe([[x,G.yr,-2.32],[x,G.yr,G.zr]],.02,M.rl));
+  g.add(ballValve([x,G.yv,-1.98],[0,0,1],[1,0,0]));g.add(ballValve([x,G.yv,-1.0],[0,0,1],[1,0,0]));
+  g.add(ballValve([x,G.yr,-1.0],[0,0,1],[1,0,0],mat(0x2a5bc4)));
+  // mixer + actuator + bypass
+  if(G.mix){g.add(box(x-.04,G.yv-.04,-1.80,x+.04,G.yv+.04,-1.70,M.brass));g.add(box(x+.04,G.yv-.05,-1.81,x+.14,G.yv+.05,-1.69,M.white));
+  g.add(seg([x,G.yv,-1.75],[x,G.yr,-1.75],.016,M.rl));label('Mischer',[x+.1,G.yv,-1.7]);}
+  // pump (Grundfos ALPHA2, realistisch)
+  const PA=alpha2(G.ptype);PA.g.position.set(x,G.yv,-1.45);const pump=PA.g;CTL.pump[G.key]=PA;
+  info(pump,'Grundfos ALPHA2 '+G.ptype+' · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Typenschild oben auf dem Motor. Betriebsarten: Proportionaldruck PP1–PP3, Konstantdruck CP1–CP3, feste Drehzahl I–III. Ziel: die kleinste Einstellung, mit der alle Sollwerte erreicht werden. Richtig für diese Gruppe: '+G.mode+'.');ctl(pump,{type:'pump',key:G.key});g.add(pump);
+  // STAD (IMI STAD DN 20, realistisch)
+  const SZ=-1.45;const SA=stadValve();SA.g.position.set(x,G.yr,SZ);SA.g.rotation.x=Math.PI; // Flussrichtung: Rücklauf fliesst nach untenconst st=SA.g;CTL.stad[G.key]=SA;
+  info(st,'IMI STAD DN 20 · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Sitzt im Rücklauf der Gruppe oberhalb des Mischer-Bypasses, also im Kreis, den die Gruppenpumpe antreibt – nur so misst es den Volumenstrom, der wirklich zu den Verbrauchern fliesst. Am Handrad wird die Voreinstellung (0–4 Umdrehungen) eingestellt, an den Messnippeln (rot/blau) wird das TA-SCOPE angeschlossen.');ctl(st,{type:'stad',key:G.key});g.add(st);
+  g.add(gauge([x+.05,G.yv,-1.18],[1,0,0],.032));g.add(gauge([x+.05,G.yr,-1.18],[1,0,0],.032));
+  g.add(ballValve([x,G.yr,-2.18],[1,0,0],[0,0,-1],M.redh));
+  info(g,G.n,'Neu · Technik KG','Von unten nach oben – Vorlauf (rot): Kugelhahn, '+(G.mix?'3-Weg-Mischer mit Stellmotor, ':'')+'Grundfos-Pumpe, Thermometer, Kugelhahn. Rücklauf (blau): Entleerung, '+(G.mix?'Bypass zum Mischer, ':'')+'STAD (im Pumpenkreis), Thermometer, Kugelhahn. '+(G.mix?'Gemischt (tiefere Vorlauftemperatur für die FBH). ':'Ungemischt: die WP liefert direkt die Heizkörper-Temperatur. ')+'Soll-Pumpenmodus: '+G.mode+'.');
+  pump.traverse(c=>{if(c.isMesh)c.userData.info=pump.userData.info;});st.traverse(c=>{if(c.isMesh)c.userData.info=st.userData.info;});
+  reg(g,'heizung');label(G.n,[x,(G.yv+G.yr)/2,-0.85],'h');
+  label('ALPHA2 '+G.ptype,[x+.12,G.yv,-1.33]);label('STAD DN 20',[x+.1,G.yr,-1.58]);
+  // ceiling routes + risers
+  const top=G.mix?0.0:2.75,topR=top;
+  const v=pipe([[x,G.yv,G.zv],[G.xv,G.yv,G.zv],[G.xv,G.yvR,G.zv]],.018,M.vl);
+  const r=pipe([[x,G.yr,G.zr],[G.xr,G.yr,G.zr],[G.xr,G.yrR,G.zr]],.018,M.rl);
+  reg(info(v,'Verteilleitung Vorlauf · '+G.n,'Neu','Unter der Kellerdecke zur Steigzone.'),'heizung');reg(info(r,'Verteilleitung Rücklauf · '+G.n,'Neu','Unter der Kellerdecke zur Steigzone.'),'heizung');
+  const oz=OFFZ;OFFZ=0;
+  const sv=pipe([[G.xv,G.yvR,G.zv+oz],[G.xv,G.yvR,top]],.018,M.vl),sr=pipe([[G.xr,G.yrR,G.zr+oz],[G.xr,G.yrR,topR]],.018,M.rl);
+  reg(info(sv,'Steigleitung Vorlauf · '+G.n,'Neu',G.mix?'Steigt direkt in den Verteilerkasten.':'Steigt im verkleideten Schacht ins OG und verschwindet im Bodenaufbau.'),'heizung');
+  reg(info(sr,'Steigleitung Rücklauf · '+G.n,'Neu',sv.userData.info.text),'heizung');
+  OFFZ=oz;
+ }
+}
+
+// Abgleichplan Heizkörper an der Wand bei den Gruppen
+{const lines=['Gruppe 1 FBH:  '+SIM.groups.fbh.Qd.toFixed(0)+' l/h  (Pumpe ALPHA2 25-40)','Gruppe 2 HK:   '+SIM.groups.hk.Qd.toFixed(0)+' l/h  (Pumpe ALPHA2 25-60)',''].concat(SIM.HK.map(h=>h.id+'  '+h.name.padEnd(20,' ')+h.lh.toFixed(1)+' l/h')).concat(['','50/40 °C · 30 W/m² · Toleranz ±10 %']);
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(.42,.52),new THREE.MeshBasicMaterial({map:textTex(lines,600,740,'Abgleichplan Heizung')}));p.position.set(3.962,9.25,-1.35);p.rotation.set(Math.PI/2,Math.PI/2,0);
+ reg(info(p,'Abgleichplan Heizung','Technik KG','Soll-Volumenströme der beiden Gruppen und aller Heizkörper. Die Voreinstellungen am RA-N muss der Monteur selbst finden.'),'heizung');label('Abgleichplan',[3.97,9.25,-1.0]);}
+// Avatar: Schweizer Heizungsmonteur (eigener Entwurf, weiche Formen)
+{const a=new THREE.Group();const X=5.25,Y=7.95,Z=FL;
+ const skin=mat(0xd9a588,{roughness:.6}),pants=mat(0x3a3f46,{roughness:.85}),acc=mat(0xe8762c,{roughness:.6}),refl=mat(0xd9dde0,{metalness:.5,roughness:.3}),
+  shirt=mat(0x2b3036,{roughness:.85}),boot=mat(0x1c1c1c,{roughness:.55}),sole=mat(0x5a3d22,{roughness:.9}),glove=mat(0x6b6f73,{roughness:.9}),bag=mat(0x2d2d2d,{roughness:.9}),hair=mat(0x3b2a1e,{roughness:.9});
+ const P=o=>{a.add(o);return o;};
+ const cap=(r,len,m,p,q,sx=1,sy=1)=>{const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,8,16),m);o.scale.set(sx,1,sy);
+  if(q){const A=new THREE.Vector3(...p),B=new THREE.Vector3(...q);o.position.copy(A).add(B).multiplyScalar(.5);o.quaternion.setFromUnitVectors(UP,B.clone().sub(A).normalize());}else{o.position.set(...p);o.rotation.x=Math.PI/2;}return P(o);};
+ const sph=(r,m,p,s=[1,1,1])=>{const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),m);o.position.set(...p);o.scale.set(...s);return P(o);};
+ for(const s of [-1,1]){const y=s*.1;
+  // Sicherheitsschuh S3: abgerundeter Schuh, Zehenkappe, Sohle
+  sph(.075,boot,[-.07,y,.065],[1.9,.95,.8]);sph(.06,mat(0x4a4e53,{roughness:.5}),[-.17,y,.05],[1,1.05,.8]);P(box(-.215,y-.06,0,.07,y+.06,.025,sole));
+  cap(.06,.05,boot,[-.02,y,.08],[-.02,y,.2]);
+  // Bein: Unterschenkel + Oberschenkel, Knieschutz, Reflexstreifen
+  cap(.068,.3,pants,[-.02,y,.18],[-.03,y,.52]);cap(.08,.3,pants,[-.03,y,.52],[-.02,y,.9]);
+  sph(.072,refl,[-.025,y,.31],[1.02,1.02,.12]);sph(.072,acc,[-.025,y,.36],[1.02,1.02,.12]);
+  sph(.06,mat(0x1e1e1e,{roughness:.7}),[-.09,y,.53],[.6,1,1.25]);}
+ // Becken, Gurt
+ cap(.15,.16,pants,[-.02,0,.95],null,.62,.6).rotation.x=0;P(cylZ(-.02,0,1.0,1.035,.155,mat(0x111111))).scale.set(.75,1.05,1);
+ // Oberkörper: Polo mit orangem Schulterteil
+ const t=cap(.17,.26,shirt,[-.02,0,1.27],null,.72,1);sph(.17,acc,[-.02,0,1.47],[.74,1.05,.45]);
+ const tag=new THREE.Mesh(new THREE.PlaneGeometry(.11,.045),new THREE.MeshBasicMaterial({map:textTex(['Heizung · Sanitär'],256,110,'MONTEUR')}));tag.position.set(-.143,-.075,1.35);tag.rotation.set(Math.PI/2,-Math.PI/2,0);P(tag);
+ // Arme mit Ellbogen, Handschuhe
+ for(const s of [-1,1]){sph(.065,acc,[-.02,s*.2,1.47]);cap(.052,.22,shirt,[-.02,s*.23,1.45],[-.04,s*.26,1.13]);cap(.045,.2,skin,[-.04,s*.26,1.13],[-.15,s*.22,.98]);
+  sph(.05,glove,[-.18,s*.21,.95],[1.2,.8,1.1]);cap(.012,.04,glove,[-.2,s*.18,.97],[-.23,s*.17,.93]);}
+ // Kopf: Hals, Kopf, Nase, Ohren, Haare, Bart-Schatten, Schutzbrille auf der Stirn
+ cap(.05,.06,skin,[-.01,0,1.56],[-.01,0,1.62]);
+ sph(.105,skin,[-.01,0,1.7],[1,.88,1.15]);sph(.02,skin,[-.11,0,1.69],[1,.8,1.2]);for(const s of [-1,1])sph(.025,skin,[-.01,s*.093,1.7],[.6,.4,1]);
+ const hr=new THREE.Mesh(new THREE.SphereGeometry(.11,24,12,0,Math.PI*2,0,Math.PI*.55),hair);hr.position.set(0,0,1.715);hr.rotation.x=Math.PI/2;hr.rotation.z=-.3;hr.scale.set(1,1.18,.9);P(hr);
+ sph(.08,mat(0x7a5a45,{roughness:.95}),[-.05,0,1.63],[.6,.95,.55]);
+ for(const s of [-1,1]){sph(.012,mat(0x1a1a1a),[-.1,s*.035,1.715]);sph(.02,mat(0x22262a,{transparent:true,opacity:.55}),[-.09,s*.04,1.775],[.5,1.3,.6]);}
+ // Umhängetasche: Riemen rechte Schulter -> linke Hüfte, Tasche links
+ P(seg([-.155,-.17,1.47],[-.155,.22,1.02],.013,acc));P(seg([.115,-.17,1.47],[.115,.22,1.02],.013,acc));P(ball([-.02,-.19,1.5],.02,acc));
+ const bg=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.16,6,12),bag);bg.rotation.x=Math.PI/2;bg.position.set(-.01,.27,.95);bg.scale.set(1,1.1,.75);P(bg);P(box(-.06,.2,1.02,.05,.34,1.035,acc));
+ P(box(-.05,.24,1.03,.03,.29,1.13,mat(0x383c41)));P(box(-.052,.245,1.06,-.048,.285,1.11,mat(0x7fd0ff)));  // TA-SCOPE
+ P(box(.0,.22,1.03,.06,.235,1.16,mat(0x15181b)));                                               // Tablet
+ P(seg([-.08,.31,1.03],[-.08,.31,1.17],.005,M.chrome));P(seg([-.08,.31,1.17],[-.04,.31,1.17],.005,M.chrome)); // Inbusschlüssel
+ P(seg([.04,.29,1.03],[.04,.29,1.12],.012,mat(0xc8201f)));                                        // Schraubenzieher
+ a.position.set(X,Y,Z);
+ reg(info(a,'Monteur (Avatar)','Eigener Entwurf','Schweizer Heizungsmonteur: Sicherheitsschuhe S3 mit Stahlkappe, Arbeitshose mit Knieschutz und Reflexstreifen, Polo, Arbeitshandschuhe, Schutzbrille. In der Umhängetasche: TA-SCOPE, Tablet, Inbusschlüssel, Schraubenzieher. In VR sieht man beim Blick nach unten Hände und Tasche.'),'heizung');
+ label('Monteur',[X,Y,FL+1.95],'h');}
+OFFZ=0;
+// ===================== EG: FBH VERTEILERKASTEN =====================
+const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
+{
+ const g=new THREE.Group();const X0=8.92,X1=9.10,Y0=6.22,Y1=7.12,Z0=0.0,Z1=0.98;
+ g.add(box(X1-.01,Y0,Z0,X1,Y1,Z1,M.white));g.add(box(X0,Y0,Z0,X1,Y0+.01,Z1,M.white));g.add(box(X0,Y1-.01,Z0,X1,Y1,Z1,M.white));g.add(box(X0,Y0,Z1-.01,X1,Y1,Z1,M.white));
+ g.add(box(X0,Y0,Z0,X0+.01,Y1,0.12,M.white)); // Sockelblende
+ const door=new THREE.Group();door.add(box(0,-(Y1-Y0),0.12,.012,0,Z1,M.white));
+ const plan=new THREE.Mesh(new THREE.PlaneGeometry(.5,.62),new THREE.MeshBasicMaterial({map:textTex(circuits.map(c=>c[0]+'  '+c[1].padEnd(22,' ')+c[2].toFixed(1)+' l/min').concat(['','Gruppe 1: '+(SIM.groups.fbh.Qd/60).toFixed(2)+' l/min ('+SIM.groups.fbh.Qd.toFixed(0)+' l/h)','30 W/m² · 35/28 °C · min. 0.5 l/min']),640,520,'Abgleichplan FBH')}));
+ plan.position.set(.014,-.45,.55);plan.rotation.set(Math.PI/2,Math.PI/2,0);door.add(plan);
+ door.position.set(X0,Y1,0);door.rotation.z=-1.75;g.add(door);
+ // Balken vorne (x 9.00): Vorlauf oben, Rücklauf unten
+ const XB=9.00,XR=9.07;
+ g.add(pipe([[XB,6.33,0.75],[XB,7.06,0.75]],.017,M.vl));g.add(pipe([[XB,6.33,0.45],[XB,7.06,0.45]],.017,M.rl));
+ // Eintritt von unten aus dem KG mit Kugelhähnen
+ g.add(pipe([[8.95,6.33,0.0],[8.95,6.33,0.75],[XB,6.33,0.75]],.018,M.vl));g.add(pipe([[9.00,6.27,0.0],[9.00,6.27,0.45],[XB,6.33,0.45]],.018,M.rl));
+ g.add(ballValve([8.95,6.33,0.60],[0,0,1],[-1,0,0]));g.add(ballValve([9.00,6.27,0.30],[0,0,1],[-1,0,0],mat(0x2a5bc4)));
+ // Entlüfter + Füll/Entleer an den Balkenenden
+ for(const z of [0.75,0.45]){g.add(seg([XB,7.06,z],[XB,7.09,z],.012,M.brass));g.add(cylZ(XB,7.09,z,z+.05,.012,M.chrome));}
+ circuits.forEach((c,i)=>{const y=6.42+i*.085;
+  // TopMeter vorne-oben am Vorlauf
+  const tm=new THREE.Mesh(new THREE.CylinderGeometry(.013,.013,.11,16),M.glass);tm.rotation.x=Math.PI/2;tm.position.set(XB,y,0.83);g.add(tm);
+  const fl=box(XB-.008,y-.008,0,XB+.008,y+.008,.012,M.redh);fl.position.z=0.79;g.add(fl);CTL.float[c[0]]=fl;
+  const hb=box(XB-.04,y-.035,.76,XB+.03,y+.035,.92,new THREE.MeshBasicMaterial({visible:false}));hb.userData.hitbox=true;hb.userData.pend={type:'tm',id:c[0]};g.add(hb);
+  const hb2=box(XB-.04,y+.0,.47,XB+.03,y+.07,.58,new THREE.MeshBasicMaterial({visible:false}));hb2.userData.hitbox=true;hb2.userData.pend={type:'hand',id:c[0]};g.add(hb2);g.add(cylZ(XB,y,0.885,0.9,.016,M.gfd));
+  // Ventileinsatz vorne-oben am Rücklauf (frei zugänglich)
+  g.add(cylZ(XB,y+.035,0.47,0.52,.010,M.chrome));const hd=cylZ(XB,y+.035,0.52,0.55,.022,mat(0x2a5bc4));g.add(hd);CTL.hand[c[0]]=hd;
+  // Abgänge nach hinten und hinten runter
+  g.add(pipe([[XB,y,0.75],[XR,y,0.75],[XR,y,-0.02]],.008,M.pex));
+  g.add(pipe([[XB,y+.035,0.45],[XR,y+.035,0.45],[XR,y+.035,-0.02]],.008,M.pex));
+ });
+ info(g,'FBH-Verteilerkasten EG (7 Kreise)','Neu · EG Reduit · antippen zum Einstellen','Zuleitung von unten mit Kugelhahn im Vor- und Rücklauf. Vorlauf-Balken oben mit TopMeter-Durchflussanzeigern (0–5 l/min, rote Marke = Schwimmer), Rücklauf-Balken unten mit blauen Handrädern zum Absperren der Kreise (keine Stellantriebe). Alle Kreis-Abgänge führen nach hinten und hinten runter, damit TopMeter und Ventile vorne frei zugänglich sind. Im Deckel hängt der Abgleichplan.');
+ ctl(g,{type:'fbh'});g.traverse(m=>{if(m.userData.pend)m.userData.ctl=m.userData.pend;});reg(g,'heizung');label('FBH-Verteiler mit TopMetern',[9.0,6.7,1.1],'h');label('Abgleichplan',[8.6,7.3,0.7]);
+ label('Absperrung Eintritt',[8.9,6.3,0.62]);
+ // Steigzone Heizkörper: Schacht verkleidet (EG)
+ const sh=box(8.85,7.55,0.0,9.10,7.76,2.50,mat(0xf1efe9));
+ reg(info(sh,'Steigzone Heizkörper (verkleidet)','Neu · EG Reduit','Vor- und Rücklauf der Heizkörpergruppe steigen hier in einem Gipskarton-Schacht ins OG. Dort laufen sie im Bodenaufbau zu den Heizkörpern (Knopf «Verdeckt» zeigt sie).'),'heizung');
+}
+// ===================== EG: BODENAUFBAU =====================
+{
+ const xa=3.9,xm=6.5,xb=9.1,yC=7.89,yB=9.10,yA=10.30,yE=11.6;
+ const g=new THREE.Group();
+ const nass=new THREE.Group(),tro=new THREE.Group();
+ // Nass: Dämmung -0.100..-0.067, Rohr c -0.0585 r .0085, Anhydrit -0.067..-0.010, Platten -0.010..0
+ nass.add(box(xa,yC,-.100,xm,yE,-.068,M.eps));nass.add(box(xa,yC,-.068,xm,yE,-.067,M.foil));
+ nass.add(box(xa,yB,-.067,xm,yE,-.010,M.anh));nass.add(box(xa,yA,-.010,xm,yE,0,M.tile));
+ for(let x=xa+.15;x<xm-.05;x+=.6)for(let y=yA;y<yE;y+=.6)nass.add(box(x-.002,y,-.0005,x+.002,Math.min(y+.6,yE),.0005,M.grey));
+ // meander pipes along x, spacing 0.10
+ {const pts=[];let k=0;for(let x=xa+.10;x<xm-.06;x+=.10,k++){const a=k%2?yE-.10:yC+.08,b=k%2?yC+.08:yE-.10;pts.push([x,a,-.0585],[x,b,-.0585]);}
+  nass.add(pipe(pts,.0085,M.pex));}
+ info(nass,'Bodenaufbau NASS · Anhydrit-Fliessestrich','Neu · EG Wohnen West','Von unten: Rohbetondecke, Wärme-/Trittschalldämmung mit Systemplatte, FBH-Rohr 17 mm, Anhydrit-Fliessestrich mit 4 cm Überdeckung über dem Rohr, Plattenbelag. Total ca. 10 cm. Hinten fertig mit Platten, Mitte nur Estrich, vorne Rohre offen. Die Rohre laufen quer zur Stufe und kommen so sichtbar aus dem Estrich heraus. Ringsum der Randdämmstreifen.');
+ // Trocken: Dämmung -0.100..-0.060, Therm25 -0.060..-0.035 (geschlitzt), Estrich-Element -0.035..-0.010, Parkett
+ tro.add(box(xm,yC,-.100,xb,yE,-.060,M.eps));
+ const sp=.15,gw=.018;let xs=[];for(let x=xm+.10;x<xb-.06;x+=sp)xs.push(x);
+ let prev=xm;for(const x of xs){tro.add(box(prev,yC,-.060,x-gw/2,yE,-.035,M.ferm));prev=x+gw/2;}tro.add(box(prev,yC,-.060,xb,yE,-.035,M.ferm));
+ for(const x of xs)tro.add(box(x-gw/2,yC,-.060,x+gw/2,yE,-.058,M.ferm));
+ tro.add(box(xm,yB,-.035,xb,yE,-.010,M.ferm));tro.add(box(xm,yA,-.010,xb,yE,0,M.parq));
+ for(let y=yA;y<yE;y+=.19)tro.add(box(xm,y,-.0003,xb,y+.004,.0004,mat(0xa8824f)));
+ {const pts=[];xs.forEach((x,k)=>{const a=k%2?yE-.10:yC+.08,b=k%2?yC+.08:yE-.10;pts.push([x,a,-.047],[x,b,-.047]);});tro.add(pipe(pts,.006,M.pex));}
+ info(tro,'Bodenaufbau TROCKEN · Fermacell geschlitzt','Neu · EG Wohnen Ost','Von unten: Rohbetondecke, Dämmung, Fermacell Therm25 (geschlitzte Gipsfaserplatte, Rohr 12 mm in den Fräsungen), Fermacell Estrich-Element, Parkett. Kein Wasser im Bau, sofort belegbar. Ebenfalls mit Randdämmstreifen.');
+ // Randdämmstreifen
+ const rd=new THREE.Group();const t=.008,h0=-.100,h1=.012;
+ rd.add(box(xa,yC,h0,xa+t,yE,h1,M.rand));rd.add(box(xb-t,yC,h0,xb,yE,h1,M.rand));rd.add(box(xa,yE-t,h0,xb,yE,h1,M.rand));rd.add(box(xa,yC,h0,xb,yC+t,h1,M.rand));rd.add(box(xm-t/2,yC,h0,xm+t/2,yE,h1,M.rand));
+ info(rd,'Randdämmstreifen','Neu · EG','Trennt den schwimmenden Estrich von Wänden und Bauteilen (Trittschall, Dehnung). Zwischen Nass- und Trockenbereich als Bewegungsfuge. Erst nach dem Verlegen des Belags bündig abschneiden.');
+ g.add(nass,tro,rd);reg(g,'heizung');
+ label('Nass: Anhydrit-Fliessestrich',[5.2,8.3,0.05],'h');label('Trocken: Fermacell geschlitzt',[7.8,8.3,0.05],'h');label('Randdämmstreifen',[3.95,9.5,0.05]);
+ label('Platten',[5.2,11.0,0.05]);label('Parkett',[7.8,11.0,0.05]);
+ const dsc=label('Estrich',[5.2,9.7,0.05]);label('Estrich-Element',[7.8,9.7,0.05]);
+}
+// ===================== OG: Fenster, Nische, Heizkörper =====================
+{
+ const wall=mat(0xe8e4dc);
+ const inf=new THREE.Group();inf.add(box(5.59,0,2.80,6.39,0.28,3.62,wall));inf.add(box(5.59,0.28,3.52,6.39,0.40,3.62,wall));inf.add(box(5.59,0,2.80,6.39,0.40,2.95,wall));
+ inf.add(box(5.59,0.0,5.05,6.39,0.4,5.10,wall));
+ const fr=new THREE.Group();fr.add(box(5.59,0.05,3.62,6.39,0.12,3.68,M.frame));fr.add(box(5.59,0.05,4.99,6.39,0.12,5.05,M.frame));fr.add(box(5.59,0.05,3.62,5.65,0.12,5.05,M.frame));fr.add(box(6.33,0.05,3.62,6.39,0.12,5.05,M.frame));
+ fr.add(box(5.65,0.08,3.68,6.33,0.09,4.99,M.glass));
+ for(const [z0,z1,n] of [[0.82,2.22,'EG'],[3.62,5.02,'OG']]){const w=new THREE.Group();
+  w.add(box(5.8,11.86,z0,7.2,11.94,z0+.06,M.frame));w.add(box(5.8,11.86,z1-.06,7.2,11.94,z1,M.frame));w.add(box(5.8,11.86,z0,5.86,11.94,z1,M.frame));w.add(box(7.14,11.86,z0,7.2,11.94,z1,M.frame));
+  w.add(box(6.47,11.86,z0,6.53,11.94,z1,M.frame));w.add(box(5.86,11.895,z0+.06,7.14,11.905,z1-.06,M.glass));
+  w.add(box(5.78,11.94,z0-.03,7.22,12.08,z0,M.grey));
+  reg(info(w,'Fenster Nord '+n+' 1.4 × 1.4 m (neu)','Neu · Nordfassade','Neues Rechteckfenster über der Wärmepumpe'+(n==='OG'?', ersetzt das Rundfenster.':'.')),'bau');}
+ info(inf,'Brüstung mit Heizkörpernische (neu)','Geändert · OG Süd','Das bodentiefe Fenster wurde durch ein Brüstungsfenster ersetzt (Brüstung 82 cm). Darunter eine 12 cm tiefe Nische für den Heizkörper.');info(fr,'Brüstungsfenster 0.8 × 1.43 m','Geändert · OG Süd','Ersetzt das bodentiefe Fenster.');
+ reg(inf,'heizung');reg(fr,'heizung');
+ const rads=[
+  {n:'HK1 Zimmer Süd (Nische)',x0:5.69,x1:6.29,y0:0.29,y1:0.39,z0:2.98,z1:3.48,ax:'x'},
+  {n:'HK2 Zimmer Ost',x0:8.96,x1:9.06,y0:1.60,y1:3.20,z0:2.92,z1:3.52,ax:'y'},
+  {n:'HK3 Nebenraum Ost',x0:8.96,x1:9.06,y0:6.30,y1:7.50,z0:2.92,z1:3.52,ax:'y'},
+  {n:'HK4 Schlafzimmer Ost',x0:8.96,x1:9.06,y0:8.80,y1:10.40,z0:2.92,z1:3.52,ax:'y'},
+  {n:'HK5 Schlafzimmer West',x0:3.94,x1:4.04,y0:8.74,y1:10.34,z0:2.92,z1:3.52,ax:'y'},
+  {n:'HK6 Gang West',x0:3.94,x1:4.04,y0:6.20,y1:7.40,z0:2.92,z1:3.52,ax:'y'}];
+ const RZ=2.75;
+ rads.forEach((R,i)=>{const g=new THREE.Group();
+  if(R.ax==='y'){g.add(box(R.x0,R.y0,R.z0,R.x0+.035,R.y1,R.z1,M.hk));g.add(box(R.x1-.035,R.y0,R.z0,R.x1,R.y1,R.z1,M.hk));g.add(box(R.x0,R.y0,R.z1-.01,R.x1,R.y1,R.z1,M.grey));
+   const fx=R.x0<5?R.x1:R.x0-.002;for(let y=R.y0+.03;y<R.y1;y+=.05)g.add(box(fx,y,R.z0+.02,fx+.002,y+.01,R.z1-.02,mat(0xe4e4e0)));}
+  else{g.add(box(R.x0,R.y0,R.z0,R.x1,R.y0+.035,R.z1,M.hk));g.add(box(R.x0,R.y1-.035,R.z0,R.x1,R.y1,R.z1,M.hk));g.add(box(R.x0,R.y0,R.z1-.01,R.x1,R.y1,R.z1,M.grey));}
+  // Anschluss-Seite: Vorlauf aussen (vom Heizkörper weg), Rücklauf innen
+  const inward=R.x0<5?1:-1;
+  let cx,cy,rx,ry;if(R.ax==='y'){cx=(R.x0+R.x1)/2;cy=R.y0-.09;rx=cx;ry=R.y0-.045;}else{cx=R.x0-.09;cy=(R.y0+R.y1)/2;rx=R.x0-.045;ry=cy;}
+  const va=new THREE.Group();va.add(pipe([[cx,cy,RZ],[cx,cy,R.z1-.055]],.008,M.vl));va.add(box(cx-.02,cy-.02,R.z1-.08,cx+.02,cy+.02,R.z1-.03,M.chrome));
+  const head=R.ax==='y'?cylAxis([cx,cy,R.z1-.055],[0,-1,0],.09,.026,M.white):cylAxis([cx,cy,R.z1-.055],[-1,0,0],.09,.026,M.white);va.add(head);
+  va.add(R.ax==='y'?seg([cx,cy,R.z1-.055],[cx,R.y0,R.z1-.055],.01,M.chrome):seg([cx,cy,R.z1-.055],[R.x0,cy,R.z1-.055],.01,M.chrome));
+  info(va,'Danfoss RA-N 15 Thermostatventil · '+R.n,'Neu · OG · antippen zum Einstellen','Ventil im Vorlauf mit Voreinstellung (1–7 und N). Abgleich: Voreinstellring auf den berechneten Wert drehen. Darauf der Thermostatkopf.');
+  const rv=new THREE.Group();const rz=R.z0+.04;rv.add(pipe([[rx,ry,RZ],[rx,ry,rz]],.008,M.rl));rv.add(box(rx-.018,ry-.018,rz-.02,rx+.018,ry+.018,rz+.02,M.chrome));
+  rv.add(cylZ(rx,ry,rz+.02,rz+.045,.012,M.dark));rv.add(R.ax==='y'?seg([rx,ry,rz],[rx,R.y0,rz],.01,M.chrome):seg([rx,ry,rz],[R.x0,ry,rz],.01,M.chrome));
+  info(rv,'Danfoss RLV 15 Rücklaufverschraubung · '+R.n,'Neu · OG · antippen zum Einstellen','Absperrbar und mit Inbusschlüssel drosselbar (Kappe abschrauben). Zweite Möglichkeit zum Abgleich, falls am RA-N nicht genug gedrosselt werden kann.');
+  info(g,R.n,'Neu · OG','Ventilheizkörper Typ 22 unter dem Fenster, Anschluss Vorlauf oben mit RA-N, Rücklauf unten mit RLV. Leitungen kommen aus dem Boden (Zweirohrsystem ab Steigzone Nebenraum Ost).');
+  const id=R.n.split(' ')[0];CTL.head[id]=head;ctl(g,{type:'hk',id});ctl(va,{type:'hk',id});ctl(rv,{type:'hk',id});
+  reg(g,'heizung');reg(va,'heizung');reg(rv,'heizung');
+  label(R.n.split(' ')[0],[(R.x0+R.x1)/2,(R.y0+R.y1)/2,R.z1+.12],'h');
+  // floor pipes from risers (hidden in screed)
+  const v=pipe([[8.92,7.68,2.75],[8.80,7.68,2.75],[8.80,cy,2.75],[cx,cy,2.75]],.009,M.vl),r=pipe([[9.00,7.68,2.73],[8.70,7.68,2.73],[8.70,ry,2.73],[rx,ry,2.73]],.009,M.rl);
+  reg(info(v,'Vorlauf im Bodenaufbau → '+R.n,'Neu · OG (verdeckt)','Liegt im Unterlagsboden, sichtbar nur mit «Verdeckt».'),'verdeckt');reg(info(r,'Rücklauf im Bodenaufbau → '+R.n,'Neu · OG (verdeckt)','Liegt im Unterlagsboden, sichtbar nur mit «Verdeckt».'),'verdeckt');
+ });
+ // Bad: Handtuchradiator
+ const ht=new THREE.Group();ht.add(box(6.60,7.70,2.95,6.62,7.73,4.15,M.hk));ht.add(box(7.08,7.70,2.95,7.10,7.73,4.15,M.hk));for(let z=3.0;z<4.15;z+=.07)ht.add(box(6.62,7.705,z,7.08,7.725,z+.018,M.hk));
+ ht.add(pipe([[6.61,7.70,2.75],[6.61,7.70,2.96]],.008,M.vl));ht.add(pipe([[7.09,7.70,2.75],[7.09,7.70,2.96]],.008,M.rl));
+ info(ht,'HK7 Bad: Handtuchradiator','Neu · OG Bad · antippen zum Einstellen','Mit RA-N (Eckform) und RLV wie die anderen Heizkörper.');ctl(ht,{type:'hk',id:'HK7'});reg(ht,'heizung');label('HK7',[6.85,7.6,4.25],'h');
+}
+// ===================== Lüftung: korrigiert =====================
+{
+ const g=new THREE.Group();
+ g.add(box(4.28,2.19,1.55,4.88,2.79,1.62,M.chrome));g.add(box(4.46,2.37,1.62,4.70,2.61,2.50,M.chrome));
+ info(g,'Dunstabzug über dem Kochfeld (korrigiert)','Baufehler behoben','Vorher sass die Küchen-Abluft gut 60 cm neben dem Kochfeld. Jetzt direkt über dem Kochfeld.');reg(g,'lueftung');
+ const d=pipe([[4.58,2.49,2.40],[4.58,5.95,2.40],[4.40,5.95,2.40],[4.40,5.95,5.55],[6.40,5.95,5.55],[6.40,7.45,5.55]],.06,mat(0xb8c2cc,{metalness:.5,roughness:.35}));
+ info(d,'Abluftleitung neu geführt (korrigiert)','Baufehler behoben','Vorher lief ein Flexrohr schräg durch die Decke, die Treppe und durch das Bett im OG. Jetzt: im Deckenkoffer der Küche zum Gang, dort senkrecht im Schacht hoch ins Dachgeschoss zum KWL-Gerät.');reg(d,'lueftung');
+ const k=new THREE.Group();k.add(box(4.43,2.25,2.28,4.73,5.66,2.50,mat(0xf1efe9)));k.add(box(4.25,5.82,2.80,4.55,6.10,5.40,mat(0xf1efe9)));
+ info(k,'Deckenkoffer und Schacht (Gipskarton)','Baufehler behoben','Verkleidung für die neue Abluftleitung.');reg(k,'lueftung');
+ label('Haube über Kochfeld ✓',[4.58,2.49,1.9],'f');
+}
+
+// ---------- building ----------
+const BCOL={wand:[0xe8e4dc],wand_innen:[0xf3f0ea],decke:[0xbdb9b0],dach:[0x6c7278],fenster:[0xf2f2f2],glas:[0x9fc8e0,.35],moebel:[0xb89a74],belag:[0xc9a46e],gelaende:[0x8ea56d],
+ gelaender:[0x55595e],sonst:[0x999999],sanitaer:[0xfafafa],blech:[0x8a8f94],sockel:[0x9a9a9a],abwasser:[0x3a3a3a],lueftung:[0xb8c2cc],warmwasser:[0xe08a2c],kaltwasser:[0x2f9b5b]};
+const BCAT={moebel:'moebel',sanitaer:'sanitaer',abwasser:'sanitaer',warmwasser:'sanitaer',kaltwasser:'sanitaer',lueftung:'lueftung',gelaende:'gelaende',dach:'dach'};
+const bmeshes=[];
+async function loadBuilding(){
+ const res=await fetch('building.json');const total=+res.headers.get('content-length')||3400000;const rd=res.body.getReader();let got=0,chunks=[];
+ const ld=document.getElementById('load');
+ for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;ld.textContent='Lade Modell … '+Math.min(99,Math.round(got/total*100))+' %';}
+ const txt=new TextDecoder().decode(await new Blob(chunks).arrayBuffer());const D=JSON.parse(txt);
+ const dec=s=>{const b=atob(s);const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
+ for(const [k,gr] of Object.entries(D.groups)){
+  const q=new Uint16Array(dec(gr.v));const idx=new Uint32Array(dec(gr.i));const p=new Float32Array(q.length);
+  for(let i=0;i<q.length;i+=3){p[i]=q[i]*D.q-D.off[0];p[i+1]=q[i+1]*D.q-D.off[1];p[i+2]=q[i+2]*D.q-D.off[2];}
+  let geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(idx,1));
+  geo=geo.toNonIndexed();geo.computeVertexNormals();
+  const c=BCOL[k]||[0x999999];const m=new THREE.MeshStandardMaterial({color:c[0],roughness:.8,metalness:0,side:THREE.DoubleSide,transparent:!!c[1],opacity:c[1]||1});
+  if(k==='glas')m.depthWrite=false;
+  const mesh=new THREE.Mesh(geo,m);mesh.userData.els=gr.els;mesh.userData.grp=k;reg(mesh,BCAT[k]||'bau');bmeshes.push(mesh);
+ }
+ for(const b of (D.windows||[]))makeWindow(...b);
+ ld.textContent='';applyVis();
+}
+ function makeWindow(x0,y0,z0,x1,y1,z1){const g=new THREE.Group();const alongY=(x1-x0)<(y1-y0);const f=.06,d=.08;
+  const c=alongY?(x0+x1)/2:(y0+y1)/2;const a0=alongY?y0:x0,a1=alongY?y1:x1;const zb=z0+.0,zt=z1;
+  const B=(p0,p1,q0,q1,m)=>alongY?box(c-d/2+p0,q0,zb+p1,c+d/2-p0,q1,zb+p1+0,m):null;
+  const bx=(u0,u1,v0,v1,t,m)=>{const o=alongY?box(c-t/2,u0,v0,c+t/2,u1,v1,m):box(u0,c-t/2,v0,u1,c+t/2,v1,m);g.add(o);};
+  bx(a0,a1,zb,zb+f,d,M.frame);bx(a0,a1,zt-f,zt,d,M.frame);bx(a0,a0+f,zb,zt,d,M.frame);bx(a1-f,a1,zb,zt,d,M.frame);
+  if(a1-a0>1.2)bx((a0+a1)/2-f/2,(a0+a1)/2+f/2,zb,zt,d,M.frame);
+  bx(a0+f,a1-f,zb+f,zt-f,.012,M.glass);
+  const w=((a1-a0)).toFixed(2),h=(zt-zb).toFixed(2);
+  reg(info(g,'Fenster '+w+' × '+h+' m','Vereinfacht (durchsichtig)','Ersetzt das Revit-Fenster, damit man in VR sicher durchsieht. Lage und Grösse wie im IFC.'),'bau');}
+const KIND={WALL:'Wand',SLAB:'Decke/Boden',WINDOW:'Fenster',DOOR:'Tür',FURNITURE:'Möbel',PIPESEGMENT:'Rohr (Bestand Sanitär)',PIPEFITTING:'Formstück (Bestand)',FLOWTERMINAL:'Sanitärapparat',VALVE:'Armatur (Bestand)',
+ DUCTSEGMENT:'Lüftung (Bestand)',AIRTERMINAL:'Luftdurchlass (Bestand)',ROOF:'Dach',BUILDINGELEMENTPROXY:'Objekt',RAILING:'Geländer',STAIRFLIGHT:'Treppe',MEMBER:'Profil',PLATE:'Verglasung',GEOGRAPHICELEMENT:'Gelände'};
+
+// ---------- UI: views, cuts, toggles ----------
+const vis={verdeckt:false,bau:true,moebel:true,sanitaer:true,lueftung:true,heizung:true,gelaende:true,dach:true,labels:true};
+let clipH=null;const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),0);
+function applyVis(){for(const [k,arr] of Object.entries(cats)){let on=vis[k]!==false;if(k==='dach'&&clipH!==null)on=false;for(const o of arr)o.visible=on;}
+ renderer.clippingPlanes=clipH===null?[]:[plane];plane.constant=clipH??0;}
+const VIEWS=[['Übersicht',[6.5,6,0],[-9,-13,13],null],['Technik KG',[6.2,9.4,-2.0],[6.3,3.6,1.6],-0.9],['Bodenaufbau EG',[6.5,9.0,-0.05],[5.2,5.6,2.3],1.2],
+ ['Verteiler EG',[9.0,6.7,0.55],[7.3,6.0,1.4],1.9],['Heizkörper OG',[6.5,6,3.0],[2.0,-6,9.5],4.3],['Wärmepumpe',[6.5,12.9,-0.1],[10.5,17.5,1.8],null]];
+const CUTS=[['Ganz',null],['OG',4.3],['EG',1.6],['KG',-0.9]];
+const TOGS=[['Heizung neu','heizung'],['Verdeckt','verdeckt'],['Sanitär','sanitaer'],['Lüftung','lueftung'],['Möbel','moebel'],['Gelände','gelaende'],['Beschriftung','labels']];
+const tween={on:false};
+function goView(v){const [,t,c,cut]=v;clipH=cut;applyVis();setCutBtn();const T=W(...t),C=W(...c);
+ Object.assign(tween,{on:true,t0:performance.now(),fromT:controls.target.clone(),fromC:camera.position.clone(),toT:T,toC:C});}
+const vrow=document.getElementById('views'),crow=document.getElementById('cuts'),trow=document.getElementById('tog');
+VIEWS.forEach(v=>{const b=document.createElement('button');b.textContent=v[0];b.onclick=()=>goView(v);vrow.appendChild(b);});
+const cb=document.createElement('button');cb.textContent='Änderungen';cb.setAttribute('aria-pressed','false');cb.onclick=()=>{const on=document.getElementById('chg').classList.toggle('on');cb.setAttribute('aria-pressed',on);};vrow.appendChild(cb);
+const cutBtns=CUTS.map(c=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{clipH=c[1];applyVis();setCutBtn();};crow.appendChild(b);b._v=c[1];return b;});
+function setCutBtn(){cutBtns.forEach(b=>b.setAttribute('aria-pressed',b._v===clipH));}
+const leg=document.createElement('span');leg.className='leg';leg.innerHTML='<span><i style="background:var(--vl)"></i>Vorlauf</span><span><i style="background:var(--rl)"></i>Rücklauf</span><span><i style="background:#e08a2c"></i>WW</span><span><i style="background:#2f9b5b"></i>KW</span>';crow.appendChild(leg);
+TOGS.forEach(([t,k])=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',String(vis[k]));b.onclick=()=>{vis[k]=!vis[k];b.setAttribute('aria-pressed',vis[k]);applyVis();};trow.appendChild(b);});
+
+// ---------- picking ----------
+const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+ ndc.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
+ const hits=ray.intersectObjects(root.children,true).filter(h=>{if(!h.object.visible)return false;let o=h.object;while(o){if(!o.visible)return false;o=o.parent;}
+  if(clipH!==null&&h.point.y>clipH)return false;return true;});
+ if(!hits.length){showInfo(null);return;}const h=hits[0];
+ if(h.object.userData.ctl){openCtl(h.object.userData.ctl);return;}
+ if(h.object.userData.info){showInfo(h.object.userData.info);return;}
+ const els=h.object.userData.els;if(els){const tri=h.faceIndex;const el=els.find(x=>tri>=x[2]&&tri<x[2]+x[3]);if(el)showInfo({name:el[0],kind:'Bestand aus IFC · '+(KIND[el[1]]||el[1]),text:'Revit-ID '+el[4]});}});
+function showInfo(i){const box=document.getElementById('info');if(!i){box.classList.remove('on');return;}
+ document.getElementById('ih').textContent=i.name;document.getElementById('ik').textContent=i.kind||'';document.getElementById('ip').textContent=i.text||'';box.classList.add('on');}
+document.getElementById('ix').onclick=()=>showInfo(null);
+
+// ===================== SIMULATION UI =====================
+const KEY={fbh:{mode:'CP1',stad:1.6,tm:{K1:.41,K2:.41,K3:.53,K4:.40,K5:.57,K6:.35,K7:.34}},
+ hk:{mode:'PP1',stad:0.5,ran:{HK1:2,HK2:2.5,HK3:1,HK4:2,HK5:2,HK6:1,HK7:1.5},rlv:{HK1:4.5,HK2:4.5,HK3:4.5,HK4:4.5,HK5:4.5,HK6:4.5,HK7:.15}}};
+let R=SIM.solveAll(),cur=null,tabKey='hk',tsc=false,snd=false;
+const fmt=(v,d=1)=>v.toFixed(d).replace('.',',');
+const ranTxt=s=>s>=8?'N':(s%1?s.toFixed(1).replace('.',','):String(s));
+const st=i=>Math.abs(i.dev)<=.10?'<span class="ok">✓</span>':i.dev>0?'<span class="hi">▲</span>':'<span class="lo">▼</span>';
+const watt=(r,max)=>Math.min(max,3+(r.Q/3.6e6)*r.H/0.12);
+// --- Ton: Strömungsgeräusch ---
+let AC=null,osc,gn,lfo;
+function audioInit(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();osc=AC.createOscillator();osc.type='sine';osc.frequency.value=3300;gn=AC.createGain();gn.gain.value=0;
+ lfo=AC.createOscillator();lfo.frequency.value=7;const lg=AC.createGain();lg.gain.value=120;lfo.connect(lg).connect(osc.frequency);osc.connect(gn).connect(AC.destination);osc.start();lfo.start();}catch(e){AC=null;}}
+function update(skipCtl){R=SIM.solveAll();const S=SIM.S();
+ CTL.pump.fbh&&CTL.pump.fbh.draw(S.fbh.mode,watt(R.fbh,22));CTL.pump.hk&&CTL.pump.hk.draw(S.hk.mode,watt(R.hk,34));
+ CTL.stad.fbh&&CTL.stad.fbh.draw(S.fbh.stad);CTL.stad.hk&&CTL.stad.hk.draw(S.hk.stad);
+ R.fbh.items.forEach(i=>{const f=CTL.float[i.id];if(f)f.position.z=0.786+0.09*Math.min(1,i.ist/60/5);const h=CTL.hand[i.id];if(h)h.material.color.set(S.fbh.hand[i.id]?0x2a5bc4:0x777777);});
+ R.hk.items.forEach(i=>{const h=CTL.head[i.id];if(h)h.material.color.set(S.hk.thermo[i.id]?(i.noise?0xffb3a8:0xffffff):0x8a8f94);});
+ const noise=R.hk.items.some(i=>i.noise);if(AC&&gn)gn.gain.setTargetAtTime(noise&&snd?0.035:0,AC.currentTime,.08);
+ if(cur&&!skipCtl)renderCtl();if(document.getElementById('tab').classList.contains('on'))renderTab();}
+// --- Bedienfeld am Bauteil ---
+function openCtl(c){if(c.type==='tm'||c.type==='hand')c={type:'fbh'};cur=c;document.getElementById('info').classList.remove('on');document.getElementById('ctl').classList.add('on');renderCtl();}
+document.getElementById('cx').onclick=()=>{cur=null;document.getElementById('ctl').classList.remove('on');};
+function renderCtl(){const S=SIM.S(),b=document.getElementById('cb');let h='';
+ if(cur.type==='pump'){const g=SIM.groups[cur.key],r=R[cur.key];
+  h=`<h2>Grundfos ${g.pump}</h2><p class="sub">${g.name} · Werkzeug: Hand (Taste an der Pumpe)</p><div class="grid">`+
+   SIM.MODES.map(m=>`<button data-m="${m}" aria-pressed="${S[cur.key].mode===m}">${m}</button>`).join('')+`</div>
+   <div class="kv"><span>Förderstrom</span><span>${fmt(r.Q,0)} l/h</span><span>Förderhöhe</span><span>${fmt(r.Hm,2)} m (${fmt(r.H/1000)} kPa)</span><span>Leistung</span><span>${fmt(watt(r,cur.key==='hk'?34:22),0)} W</span><span>Soll Gruppe</span><span>${fmt(g.Qd,0)} l/h</span></div>`;}
+ else if(cur.type==='stad'){const g=SIM.groups[cur.key],r=R[cur.key],t=S[cur.key].stad;
+  h=`<h2>IMI STAD DN 20</h2><p class="sub">${g.name} · Werkzeug: Hand (Handrad) + TA-SCOPE</p>
+  <div class="st"><button data-d="-0.5">−0,5</button><button data-d="-0.1">−0,1</button><span class="big">${fmt(t)}</span><button data-d="0.1">+0,1</button><button data-d="0.5">+0,5</button></div>
+  <p class="sub">Umdrehungen (0 = zu, 4 = ganz offen)</p>
+  <button id="tsb" aria-pressed="${tsc}">TA-SCOPE ${tsc?'angeschlossen':'anschliessen'}</button>`+
+  (tsc?`<div class="kv"><span>Ventil</span><span>STAD 20 · ${fmt(t)} U</span><span>kv</span><span>${fmt(r.stadKv,2)} m³/h</span><span>Δp gemessen</span><span>${fmt(r.stadDp/1000,2)} kPa</span><span>Durchfluss</span><span><b>${fmt(r.Q,0)} l/h</b></span><span>Soll</span><span>${fmt(g.Qd,0)} l/h</span><span>Abweichung</span><span>${fmt((r.Q/g.Qd-1)*100,0)} %</span></div>`+
+   (r.stadDp<3000?'<div class="warn">Δp unter 3 kPa: Messung ungenau – STAD weiter schliessen.</div>':''):'<p class="sub">Ohne Messgerät sieht man nur die Handrad-Stellung.</p>');}
+ else if(cur.type==='hk'){const hk=SIM.HK.find(x=>x.id===cur.id),i=R.hk.items.find(x=>x.id===cur.id),s=S.hk;
+  const sets=[1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,8];
+  h=`<h2>${hk.id} · ${hk.name}</h2><p class="sub">Soll ${fmt(hk.lh)} l/h · ${hk.W} W</p>
+  <b style="font-size:13px">${hk.valve} Voreinstellung</b> <span class="sub">(Hand)</span><div class="grid" style="grid-template-columns:repeat(7,minmax(0,1fr))">`+
+   sets.map(v=>`<button data-r="${v}" aria-pressed="${s.ran[hk.id]===v}">${ranTxt(v)}</button>`).join('')+`</div>
+  <div class="st"><button id="thb" aria-pressed="${!s.thermo[hk.id]}">Thermostatkopf ${s.thermo[hk.id]?'zudrehen':'öffnen'}</button></div>
+  <b style="font-size:13px">RLV 15 Rücklaufverschraubung</b> <span class="sub">(Inbusschlüssel)</span>
+  <div class="st"><button data-l="-0.25">−¼</button><button data-l="-0.05">−</button><span class="big">${fmt(s.rlv[hk.id],2)}</span><button data-l="0.05">+</button><button data-l="0.25">+¼</button></div>
+  <p class="sub">Umdrehungen offen (4,5 = ganz offen)</p>
+  <div class="kv"><span>Durchfluss</span><span>${fmt(i.ist)} l/h ${st(i)}</span><span>Abweichung</span><span>${fmt(i.dev*100,0)} %</span><span>Δp am RA-N</span><span>${fmt(i.dpRan/1000)} kPa</span></div>`+
+  (i.noise?'<div class="warn">🔊 Strömungsgeräusch: Δp am Ventil über 20 kPa!</div>':'');}
+ else if(cur.type==='fbh'){const s=S.fbh;
+  h=`<h2>FBH-Verteiler EG</h2><p class="sub">TopMeter von Hand drehen, bis der Durchfluss stimmt · Handrad = Kreis auf/zu</p><table class="t"><tr><th>Kreis</th><th class="n">Ist</th><th class="n">Soll</th><th></th><th>Hand</th></tr>`+
+  R.fbh.items.map(i=>`<tr><td>${i.id} <span class="sub">${i.name}</span><input type="range" min="0" max="100" value="${Math.round(s.tm[i.id]*100)}" data-t="${i.id}" aria-label="TopMeter ${i.id}"></td><td class="n" id="ist-${i.id}">${fmt(i.ist/60,2)}</td><td class="n">${fmt(i.soll/60,2)}</td><td id="stt-${i.id}">${st(i)}</td><td><button data-h="${i.id}" aria-pressed="${!s.hand[i.id]}" style="height:32px">${s.hand[i.id]?'auf':'zu'}</button></td></tr>`).join('')+`</table><p class="sub">l/min · TopMeter-Anzeige 0,5–5 l/min</p>`;}
+ b.innerHTML=h;
+ b.querySelectorAll('[data-m]').forEach(e=>e.onclick=()=>{SIM.set(S=>S[cur.key].mode=e.dataset.m);update();});
+ b.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{SIM.set(S=>S[cur.key].stad=Math.round(Math.min(4,Math.max(0,S[cur.key].stad+ +e.dataset.d))*10)/10);update();});
+ const t=b.querySelector('#tsb');if(t)t.onclick=()=>{tsc=!tsc;renderCtl();};
+ b.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.hk.ran[cur.id]=+e.dataset.r);update();});
+ const th=b.querySelector('#thb');if(th)th.onclick=()=>{SIM.set(S=>S.hk.thermo[cur.id]=!S.hk.thermo[cur.id]);update();};
+ b.querySelectorAll('[data-l]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.hk.rlv[cur.id]=Math.round(Math.min(4.5,Math.max(0,S.hk.rlv[cur.id]+ +e.dataset.l))*100)/100);update();});
+ b.querySelectorAll('[data-t]').forEach(e=>e.oninput=()=>{SIM.set(S=>S.fbh.tm[e.dataset.t]=e.value/100);update(true);R.fbh.items.forEach(i=>{const a=document.getElementById('ist-'+i.id),c=document.getElementById('stt-'+i.id);if(a)a.textContent=fmt(i.ist/60,2);if(c)c.innerHTML=st(i);});});
+ b.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.fbh.hand[e.dataset.h]=!S.fbh.hand[e.dataset.h]);update();});}
+// --- Tablet ---
+function chart(key){const S=SIM.S(),r=R[key],g=SIM.groups[key];const W=400,H=220,px=40,py=16,qx=1.2,hy=6.5;
+ const X=q=>px+q/qx*(W-px-10),Y=h=>H-24-h/hy*(H-24-py);let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Pumpenkennlinie">`;
+ for(let h=0;h<=6;h+=1)s+=`<line x1="${px}" x2="${W-10}" y1="${Y(h)}" y2="${Y(h)}" stroke="#39414a"/><text x="${px-6}" y="${Y(h)+4}" fill="#a9b4bf" font-size="11" text-anchor="end">${h}</text>`;
+ for(let q=0;q<=1.2001;q+=.2)s+=`<text x="${X(q)}" y="${H-8}" fill="#a9b4bf" font-size="11" text-anchor="middle">${q.toFixed(1)}</text>`;
+ s+=`<text x="${px}" y="11" fill="#a9b4bf" font-size="11">H [m]</text><text x="${W-10}" y="${H-8}" fill="#a9b4bf" font-size="11" text-anchor="end">Q [m³/h]</text>`;
+ for(const m of SIM.MODES){const pts=SIM.curve(key,m).filter(p=>p[1]>0).map(p=>X(p[0])+','+Y(p[1])).join(' ');const on=m===S[key].mode;
+  s+=`<polyline points="${pts}" fill="none" stroke="${on?'#f2b632':'#5b6570'}" stroke-width="${on?3:1}"/>`;}
+ s+=`<line x1="${X(g.Qd/1000)}" x2="${X(g.Qd/1000)}" y1="${Y(0)}" y2="${py}" stroke="#7ddc8a" stroke-dasharray="4 4"/><text x="${X(g.Qd/1000)+4}" y="${py+10}" fill="#7ddc8a" font-size="11">Soll</text>`;
+ s+=`<circle cx="${X(r.Q/1000)}" cy="${Y(r.Hm)}" r="6" fill="#e0352b" stroke="#fff" stroke-width="2"/></svg>`;return s;}
+function bauherr(){const out=[];R.hk.items.forEach(i=>{if(!i.open)return;if(i.dev<-.1)out.push(`${i.name}: «Wird nicht richtig warm.»`);if(i.noise)out.push(`${i.name}: «Der Heizkörper pfeift!»`);});
+ R.fbh.items.forEach(i=>{if(i.open&&i.dev<-.1)out.push(`${i.name}: «Der Boden bleibt kalt.»`);});
+ const over=[...R.hk.items,...R.fbh.items].filter(i=>i.open&&i.dev>.10).length;if(over>3)out.push(`«Manche Räume werden viel zu warm, andere nicht.»`);
+ return out.length?out.slice(0,4).map(t=>'🧑 '+t).join('<br>'):'🧑 «Jetzt ist es überall angenehm. Danke!»';}
+function renderTab(){const S=SIM.S(),key=tabKey;let h=`<h2>Tablet · Hydraulischer Abgleich</h2><div class="tabs"><button data-k="hk" aria-pressed="${key==='hk'}">Heizkörper</button><button data-k="fbh" aria-pressed="${key==='fbh'}">Fussbodenheizung</button></div>`;
+ const r=R[key],g=SIM.groups[key];h+=`<p class="sub">${g.name} · ${g.pump} · Modus <b>${S[key].mode}</b></p>`+chart(key)+
+ `<div class="kv"><span>Förderstrom</span><span>${fmt(r.Q,0)} l/h (Soll ${fmt(g.Qd,0)})</span><span>Förderhöhe</span><span>${fmt(r.Hm,2)} m</span><span>Δp Verteiler/Strang</span><span>${fmt(r.node/1000)} kPa</span><span>STAD</span><span>${fmt(S[key].stad)} U · ${fmt(r.stadDp/1000)} kPa</span></div>`;
+ h+=`<table class="t"><tr><th>Kreis</th><th class="n">Ist</th><th class="n">Soll</th><th class="n">Abw.</th><th></th></tr>`+r.items.map(i=>`<tr><td>${i.id}${i.open?'':' <span class="sub">zu</span>'}</td><td class="n">${key==='fbh'?fmt(i.ist/60,2):fmt(i.ist)}</td><td class="n">${key==='fbh'?fmt(i.soll/60,2):fmt(i.soll)}</td><td class="n">${fmt(i.dev*100,0)} %</td><td>${st(i)}${i.noise?' 🔊':''}</td></tr>`).join('')+`</table><p class="sub">${key==='fbh'?'l/min':'l/h'} · ✓ innerhalb ±10 %</p>`;
+ if(R.hk.items.some(i=>i.noise))h+='<div class="warn">🔊 Strömungsgeräusch an mindestens einem Heizkörper (Δp > 20 kPa).</div>';
+ const okAll=[...R.hk.items,...R.fbh.items].filter(i=>i.open).every(i=>Math.abs(i.dev)<=.1);
+ h+=`<div class="bh"><b>Bauherr</b><br>${bauherr()}</div><p class="sub">${okAll?'Alle offenen Kreise innerhalb ±10 %. Jetzt die Pumpen so klein wie möglich stellen.':'Noch nicht alle Kreise im Toleranzband.'}</p>
+ <div class="st"><button id="b0">Ausgangslage</button><button id="b1">Musterlösung</button><button id="b2" aria-pressed="${S.train}">Schulungsmodus Δp-v</button><button id="b3" aria-pressed="${snd}">Ton</button></div>
+ <p class="sub">Schulungsmodus: Die Proportionaldruck-Kennlinien laufen durch den Auslegungspunkt, damit der Unterschied zu Konstantdruck sichtbar wird. Aus: angenäherte Original-Kennlinien.</p>`;
+ const b=document.getElementById('tbx');b.innerHTML=h;
+ b.querySelectorAll('[data-k]').forEach(e=>e.onclick=()=>{tabKey=e.dataset.k;renderTab();});
+ b.querySelector('#b0').onclick=()=>{const t=SIM.S().train;SIM.reset();SIM.set(S=>S.train=t);update();};
+ b.querySelector('#b1').onclick=()=>{SIM.reset();SIM.set(S=>{Object.assign(S.fbh,{mode:KEY.fbh.mode,stad:KEY.fbh.stad,tm:{...KEY.fbh.tm}});Object.assign(S.hk,{mode:KEY.hk.mode,stad:KEY.hk.stad,ran:{...KEY.hk.ran},rlv:{...KEY.hk.rlv}});});update();};
+ b.querySelector('#b2').onclick=()=>{SIM.set(S=>S.train=!S.train);update();};
+ b.querySelector('#b3').onclick=()=>{audioInit();snd=!snd;if(AC&&AC.state==='suspended')AC.resume();update();};}
+document.getElementById('tx').onclick=()=>document.getElementById('tab').classList.remove('on');
+{const tb=document.createElement('button');tb.textContent='📱 Tablet';tb.onclick=()=>{const on=document.getElementById('tab').classList.toggle('on');if(on){document.getElementById('chg').classList.remove('on');renderTab();}};vrow.insertBefore(tb,vrow.children[1]);}
+update();
+
+// ===================== VR-MODUS (WebXR, Meta Quest) =====================
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+const rig=new THREE.Group();scene.add(rig);rig.add(camera);
+const SPOTS=[['Technik KG',[5.75,7.7,-2.8],[-1,0]],['Speicher / Wassererwärmer',[6.6,9.2,-2.8],[0,1]],['FBH-Verteiler EG',[8.35,6.7,0],[1,0]],
+ ['Bodenaufbau EG',[6.5,8.6,0.0],[0,1]],['Heizkörper OG',[6.4,3.2,2.8],[1,0]],['Wärmepumpe aussen',[6.5,14.7,-0.6],[0,-1]]];
+let spot=0,vrMerged=false,vrHits=[],saved=null;
+function goSpot(i){spot=(i+SPOTS.length)%SPOTS.length;const [,p,d]=SPOTS[spot];rig.position.copy(W(...p));rig.rotation.set(0,Math.atan2(-d[0],d[1]),0);vrDirty=true;}
+// Tafeln: Info an der rechten Hand, Tablet an der linken Hand
+function panel(w,h,pw,ph){const t=canvasTex(w,h);const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:t.t,transparent:true}));return {t,m};}
+const infoP=panel(640,320,.30,.15),tabP=panel(720,540,.26,.195);
+function wrap(c,txt,x,y,maxW,lh){const words=String(txt).split(' ');let line='';for(const w of words){const t=line?line+' '+w:w;if(c.measureText(t).width>maxW&&line){c.fillText(line,x,y);y+=lh;line=w;}else line=t;}if(line)c.fillText(line,x,y);return y+lh;}
+function drawInfo(lines){const c=infoP.t.g;c.clearRect(0,0,640,320);c.fillStyle='rgba(22,26,31,.92)';c.beginPath();c.roundRect(0,0,640,320,24);c.fill();
+ c.fillStyle='#f2b632';c.font='bold 30px Arial';let y=wrap(c,lines[0]||'',22,44,600,34);c.fillStyle='#eef2f5';c.font='25px Arial';for(const l of lines.slice(1))y=wrap(c,l,22,y+4,600,30);infoP.t.t.needsUpdate=true;}
+function drawTab(){const c=tabP.t.g,S=SIM.S();c.clearRect(0,0,720,540);c.fillStyle='rgba(22,26,31,.94)';c.beginPath();c.roundRect(0,0,720,540,24);c.fill();
+ c.fillStyle='#f2b632';c.font='bold 28px Arial';c.fillText('Tablet · Abgleich',20,40);c.font='20px Arial';c.fillStyle='#a9b4bf';c.fillText('X/Y: Standort wechseln · linker Stick: gehen · rechter Stick ←→: drehen',20,68);
+ const col=(key,x)=>{const r=R[key],g=SIM.groups[key];c.fillStyle='#eef2f5';c.font='bold 22px Arial';c.fillText((key==='hk'?'Heizkörper':'FBH')+' · '+S[key].mode+' · STAD '+fmt(S[key].stad),x,104);
+  c.font='19px Arial';c.fillStyle='#a9b4bf';c.fillText('Q '+fmt(r.Q,0)+' / '+fmt(g.Qd,0)+' l/h · H '+fmt(r.Hm,2)+' m',x,130);
+  r.items.forEach((i,k)=>{const y=160+k*30;const ok=Math.abs(i.dev)<=.1;c.fillStyle=!i.open?'#777':ok?'#7ddc8a':i.dev>0?'#ff8a7a':'#8ab8ff';
+   c.fillText(i.id+'  '+(key==='fbh'?fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2):fmt(i.ist,0)+' / '+fmt(i.soll,0))+'  '+(i.open?(ok?'✓':fmt(i.dev*100,0)+'%'):'zu')+(i.noise?' 🔊':''),x,y);});};
+ col('hk',20);col('fbh',370);c.fillStyle='#eef2f5';c.font='20px Arial';wrap(c,bauherr().replace(/<br>/g,' · ').replace(/🧑 /g,''),20,400,680,26);tabP.t.t.needsUpdate=true;}
+let vrDirty=true;
+const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);c.userData.i=i;
+ const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xf2b632}));ln.scale.z=3;c.add(ln);c.userData.line=ln;
+ c.addEventListener('connected',e=>{c.userData.src=e.data;c.userData.hand=e.data.handedness;
+  if(e.data.handedness==='right'){c.add(infoP.m);infoP.m.position.set(0,.09,-.14);infoP.m.rotation.x=-.6;}
+  if(e.data.handedness==='left'){c.add(tabP.m);tabP.m.position.set(.03,.09,-.06);tabP.m.rotation.set(-.9,0,0);}});
+ c.addEventListener('selectstart',()=>act(c,'trigger'));c.addEventListener('squeezestart',()=>act(c,'grip'));rig.add(c);
+ const g=renderer.xr.getControllerGrip(i);const glove=new THREE.Mesh(new THREE.SphereGeometry(.045,16,12),mat(0x6b6f73,{roughness:.9}));glove.scale.set(.8,.6,1.2);g.add(glove);rig.add(g);return c;});
+const MODEORDER=['PP1','PP2','PP3','CP1','CP2','CP3','I','II','III'],RANS=[1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,8];
+function act(c,btn){const h=c.userData.hover;if(!h)return;const t=h.userData.ctl;if(!t)return;
+ SIM.set(S=>{if(t.type==='pump'&&btn==='trigger'){const k=MODEORDER.indexOf(S[t.key].mode);S[t.key].mode=MODEORDER[(k+1)%9];}
+  if(t.type==='stad'&&btn==='trigger')tsc=!tsc;
+  if(t.type==='hk'){if(btn==='trigger'){const k=RANS.indexOf(S.hk.ran[t.id]);S.hk.ran[t.id]=RANS[(k+1)%RANS.length];}else S.hk.thermo[t.id]=!S.hk.thermo[t.id];}
+  if(t.type==='hand')S.fbh.hand[t.id]=!S.fbh.hand[t.id];});
+ update();vrDirty=true;const g=c.userData.src&&c.userData.src.gamepad;if(g&&g.hapticActuators&&g.hapticActuators[0])g.hapticActuators[0].pulse(.4,40);}
+function adjust(t,dir){SIM.set(S=>{if(t.type==='stad')S[t.key].stad=Math.round(Math.min(4,Math.max(0,S[t.key].stad+dir*.1))*10)/10;
+ if(t.type==='hk')S.hk.rlv[t.id]=Math.round(Math.min(4.5,Math.max(0,S.hk.rlv[t.id]+dir*.05))*100)/100;
+ if(t.type==='tm')S.fbh.tm[t.id]=Math.round(Math.min(1,Math.max(0,S.fbh.tm[t.id]+dir*.02))*100)/100;});update();vrDirty=true;}
+function hoverText(o){const t=o.userData.ctl,S=SIM.S();if(!t){const i=o.userData.info;return i?[i.name,i.kind||'']:[];}
+ if(t.type==='pump'){const r=R[t.key],g=SIM.groups[t.key];return ['Grundfos '+g.pump+' · '+S[t.key].mode,'Q '+fmt(r.Q,0)+' l/h (Soll '+fmt(g.Qd,0)+') · H '+fmt(r.Hm,2)+' m','Trigger: Betriebsart wechseln'];}
+ if(t.type==='stad'){const r=R[t.key],g=SIM.groups[t.key];return ['STAD DN 20 · '+fmt(S[t.key].stad)+' Umdrehungen',tsc?'TA-SCOPE: Δp '+fmt(r.stadDp/1000,2)+' kPa → '+fmt(r.Q,0)+' l/h (Soll '+fmt(g.Qd,0)+')':'TA-SCOPE nicht angeschlossen','Stick ↑↓: Handrad ±0,1 · Trigger: TA-SCOPE an/ab'];}
+ if(t.type==='hk'){const i=R.hk.items.find(x=>x.id===t.id),h=SIM.HK.find(x=>x.id===t.id);return [h.id+' '+h.name,'RA-N '+ranTxt(S.hk.ran[t.id])+' · RLV '+fmt(S.hk.rlv[t.id],2)+' U · Kopf '+(S.hk.thermo[t.id]?'offen':'zu'),fmt(i.ist)+' l/h (Soll '+fmt(i.soll)+') '+(Math.abs(i.dev)<=.1?'✓':fmt(i.dev*100,0)+' %')+(i.noise?' · PFEIFT':''),'Trigger: Voreinstellung + · Grip: Thermostat · Stick ↑↓: RLV'];}
+ if(t.type==='tm'){const i=R.fbh.items.find(x=>x.id===t.id);return ['TopMeter '+i.id+' · '+i.name,fmt(i.ist/60,2)+' l/min (Soll '+fmt(i.soll/60,2)+') '+(Math.abs(i.dev)<=.1?'✓':fmt(i.dev*100,0)+' %'),'Stellung '+Math.round(S.fbh.tm[t.id]*100)+' % · Stick ↑↓: drehen (Hand)'];}
+ if(t.type==='hand'){const i=R.fbh.items.find(x=>x.id===t.id);return ['Handrad '+i.id+' · '+(S.fbh.hand[t.id]?'offen':'zu'),'Trigger: auf / zu'];}
+ return ['FBH-Verteiler','Zeige auf einen TopMeter oder ein Handrad'];}
+function prepVR(){if(vrMerged)return;vrMerged=true;
+ const groupsM=new Map(),keep=new Set();Object.values(CTL).forEach(o=>Object.values(o).forEach(v=>{if(v&&v.isMesh)keep.add(v);}));
+ root.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+ root.traverse(m=>{if(!m.isMesh||m.userData.els||m.userData.ctl||keep.has(m)||!m.visible)return;let p=m.parent,vis=true;while(p){if(!p.visible)vis=false;p=p.parent;}if(!vis)return;
+  const g=m.geometry;if(!g.index||m.material.map)return;const key=m.material.uuid+'|'+Object.keys(g.attributes).sort().join(',');
+  const c=g.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld));if(!groupsM.has(key))groupsM.set(key,{mat:m.material,list:[],src:[]});const e=groupsM.get(key);e.list.push(c);e.src.push(m);});
+ for(const e of groupsM.values()){if(e.list.length<2)continue;const geo=BGU.mergeGeometries(e.list,false);if(!geo)continue;const mm=new THREE.Mesh(geo,e.mat);root.add(mm);e.src.forEach(s=>s.visible=false);}
+ vrHits=[];root.traverse(m=>{if(m.isMesh&&m.userData.ctl)vrHits.push(m);});}
+renderer.xr.addEventListener('sessionstart',()=>{saved={p:camera.position.clone(),t:controls.target.clone(),clip:clipH};clipH=null;applyVis();prepVR();controls.enabled=false;camera.position.set(0,0,0);camera.rotation.set(0,0,0);goSpot(0);update();vrDirty=true;});
+renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);controls.enabled=true;if(saved){camera.position.copy(saved.p);controls.target.copy(saved.t);clipH=saved.clip;applyVis();}});
+const vb=VRButton.createButton(renderer);vb.style.cssText+='position:fixed;top:10px;right:10px;bottom:auto;left:auto;width:auto;padding:8px 12px;z-index:5;font:600 13px Inter,system-ui,sans-serif';document.body.appendChild(vb);
+const _rc=new THREE.Raycaster(),_m=new THREE.Matrix4(),_v=new THREE.Vector3(),_q=new THREE.Quaternion();let turnCD=0,adjCD=0,lastHover=null,btnPrev={};
+function vrTick(dt){
+ for(const c of ctrls){const src=c.userData.src;if(!src||!src.gamepad)continue;const gp=src.gamepad,ax=gp.axes;const sx=ax[2]||0,sy=ax[3]||0;
+  if(src.handedness==='left'){if(Math.hypot(sx,sy)>.15){const xc=renderer.xr.getCamera();xc.getWorldDirection(_v);_v.y=0;_v.normalize();const r=new THREE.Vector3(-_v.z,0,_v.x);rig.position.addScaledVector(_v,-sy*1.6*dt).addScaledVector(r,sx*1.6*dt);}
+   const bx=gp.buttons[4]&&gp.buttons[4].pressed,by=gp.buttons[5]&&gp.buttons[5].pressed;if(bx&&!btnPrev.x)goSpot(spot+1);if(by&&!btnPrev.y)goSpot(spot-1);btnPrev.x=bx;btnPrev.y=by;}
+  if(src.handedness==='right'){turnCD-=dt;adjCD-=dt;const h=c.userData.hover,t=h&&h.userData.ctl;
+   if(Math.abs(sy)>.6&&t&&['stad','hk','tm'].includes(t.type)){if(adjCD<=0){adjust(t,sy<0?1:-1);adjCD=.22;}}
+   else if(Math.abs(sx)>.7&&turnCD<=0){camera.getWorldPosition(_v);const before=_v.clone();rig.rotation.y-=Math.sign(sx)*Math.PI/6;rig.updateMatrixWorld(true);
+     camera.getWorldPosition(_v);rig.position.add(before.sub(_v).setY(0));turnCD=.35;}}
+  // Zeigestrahl
+  _m.identity().extractRotation(c.matrixWorld);_rc.ray.origin.setFromMatrixPosition(c.matrixWorld);_rc.ray.direction.set(0,0,-1).applyMatrix4(_m);_rc.far=6;
+  const hit=_rc.intersectObjects(vrHits,false).find(x=>{let o=x.object;while(o){if(!o.visible&&!o.userData.hitbox)return false;o=o.parent;}return true;});
+  c.userData.hover=hit?hit.object:null;c.userData.line.scale.z=hit?hit.distance:3;c.userData.line.material.color.set(hit?0x7ddc8a:0xf2b632);}
+ const rc=ctrls.find(c=>c.userData.hand==='right')||ctrls[0];const h=rc.userData.hover;
+ if(h!==lastHover||vrDirty){lastHover=h;drawInfo(h?hoverText(h):['Zeige auf ein Bauteil','Pumpe, STAD, Heizkörper, TopMeter oder Handrad','Standort: '+SPOTS[spot][0]]);infoP.m.visible=true;}
+ if(vrDirty){drawTab();vrDirty=false;}}
+
+// ---------- loop ----------
+camera.position.copy(W(-9,-13,13));controls.target.copy(W(6.5,6,0));controls.update();setCutBtn();applyVis();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);lr.setSize(innerWidth,innerHeight);});
+renderer.setAnimationLoop(()=>{
+ if(tween.on){const k=Math.min(1,(performance.now()-tween.t0)/900);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  controls.target.lerpVectors(tween.fromT,tween.toT,e);camera.position.lerpVectors(tween.fromC,tween.toC,e);if(k>=1)tween.on=false;}
+ if(renderer.xr.isPresenting){const now=performance.now();vrTick(Math.min(.05,(now-(window._lt||now))/1000));window._lt=now;renderer.render(scene,camera);return;}
+ controls.update();
+ for(const l of labels){const p=new THREE.Vector3();l.getWorldPosition(p);l.visible=vis.labels&&vis.heizung&&(clipH===null||p.y<clipH)&&p.distanceTo(camera.position)<16;}
+ renderer.render(scene,camera);lr.render(scene,camera);
+});
+loadBuilding().catch(e=>{document.getElementById('load').textContent='Modell konnte nicht geladen werden: '+e.message;});
+}
+</script>
+</body>
+</html>

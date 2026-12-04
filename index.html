@@ -482,7 +482,7 @@ const groups=[{key:'fbh',ptype:'25-40',n:'Gruppe 1 · Fussbodenheizung',mix:true
   const PA=alpha2(G.ptype);PA.g.position.set(x,G.yv,-1.45);const pump=PA.g;CTL.pump[G.key]=PA;
   info(pump,'Grundfos ALPHA2 '+G.ptype+' · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Typenschild oben auf dem Motor. Betriebsarten: Proportionaldruck PP1–PP3, Konstantdruck CP1–CP3, feste Drehzahl I–III. Ziel: die kleinste Einstellung, mit der alle Sollwerte erreicht werden. Richtig für diese Gruppe: '+G.mode+'.');ctl(pump,{type:'pump',key:G.key});g.add(pump);
   // STAD (IMI STAD DN 20, realistisch)
-  const SZ=-1.45;const SA=stadValve();SA.g.position.set(x,G.yr,SZ);SA.g.rotation.x=Math.PI; // Flussrichtung: Rücklauf fliesst nach untenconst st=SA.g;CTL.stad[G.key]=SA;
+  const SZ=-1.45;const SA=stadValve();SA.g.position.set(x,G.yr,SZ);SA.g.rotation.x=Math.PI;/* Flussrichtung: Rücklauf fliesst nach unten */const st=SA.g;CTL.stad[G.key]=SA;
   info(st,'IMI STAD DN 20 · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Sitzt im Rücklauf der Gruppe oberhalb des Mischer-Bypasses, also im Kreis, den die Gruppenpumpe antreibt – nur so misst es den Volumenstrom, der wirklich zu den Verbrauchern fliesst. Am Handrad wird die Voreinstellung (0–4 Umdrehungen) eingestellt, an den Messnippeln (rot/blau) wird das TA-SCOPE angeschlossen.');ctl(st,{type:'stad',key:G.key});g.add(st);
   g.add(gauge([x+.05,G.yv,-1.18],[1,0,0],.032));g.add(gauge([x+.05,G.yr,-1.18],[1,0,0],.032));
   g.add(ballValve([x,G.yr,-2.18],[1,0,0],[0,0,-1],M.redh));

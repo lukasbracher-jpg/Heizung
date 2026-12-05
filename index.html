@@ -80,7 +80,7 @@ input[type=range]{width:100%;accent-color:#f2b632;height:28px}
 </style>
 <div id="app"></div>
 <div id="top">
-  <div id="title"><h1>EFH Heizungsbaustelle · Modellentwurf 8 · Simulation + VR</h1>
+  <div id="title"><h1>EFH Heizungsbaustelle · Modellentwurf 10 · Simulation + VR</h1>
   <p>Pumpen, STAD, Heizkörperventile und FBH-Verteiler antippen zum Einstellen. «Tablet» zeigt Kennlinie und Abgleich. <span id="load">Lade Modell …</span></p></div>
 </div>
 <div id="info"><button class="x" id="ix" aria-label="Schliessen">✕</button><h2 id="ih"></h2><div class="k" id="ik"></div><p id="ip"></p></div>
@@ -135,7 +135,7 @@ input[type=range]{width:100%;accent-color:#f2b632;height:28px}
     <li>Tablet mit Pumpenkennlinie, Betriebspunkt, Ist/Soll-Tabelle, Bauherr und Pfeifton</li>
     <li>Pumpen ALPHA2 25-40 (FBH) und 25-60 (HK) realistisch mit Typenschild und Display</li>
     <li>STAD DN 20 mit Schrägsitz, orangem Handrad und Messnippeln</li>
-    <li>Abgleichplan Heizung an der Wand im KG, Monteur-Avatar</li>
+    <li>Monteur-Avatar</li>
   </ul>
   <h3>Runde 6</h3>
   <ul>
@@ -158,6 +158,16 @@ input[type=range]{width:100%;accent-color:#f2b632;height:28px}
     <li>Handy in der Tasche: Pumpen- und Netzkennlinien, Volumenströme HK und FBH</li>
     <li>Werkzeug aus der Tasche wählen; TopMeter mit Ring-Markierung; Symbole auf den Pumpentasten; Raum-Aufkleber am Verteiler</li>
     <li>«VR-Vorschau» und «Gehe zu» auch am PC</li>
+  </ul>
+  <h3>Runde 9</h3>
+  <ul>
+    <li>Hydraulik neu: OG 50 W/m², Zuschläge für Formteile, beide Pumpen ALPHA2 25-40 – Stufe 1 reicht nicht mehr</li>
+    <li>Aufgaben ohne vorgegebene Pumpeneinstellung; geprüft wird Volllast und Teillast</li>
+    <li>RA-N mit abnehmbarem Kopf und drehendem Voreinstellring 1–7/N, RLV mit Kappe</li>
+    <li>Heizkörper-Anschlussleitungen gestrichelt im Boden sichtbar</li>
+    <li>TA-SCOPE mit Display, Tastatur und Messschläuchen zum STAD</li>
+    <li>Bodenaufbau als Treppe bis Rohbeton, 180°-Bögen, Trockenbau mit höherem Rohbeton</li>
+    <li>Pumpe rund mit Symbolen, STAD mit rotem Handrad, TopMeter mit rotem Kragen, Gruppenschilder</li>
   </ul>
 </div>
 <div id="ctl"><button class="x2" id="cx" aria-label="Schliessen">✕</button><div id="cb"></div></div>
@@ -186,6 +196,7 @@ const RAN15=[[1,.04],[2,.09],[3,.16],[4,.25],[5,.36],[6,.43],[7,.52],[8,.73]]; /
 const RAN10=[[1,.04],[2,.08],[3,.12],[4,.19],[5,.25],[6,.33],[7,.38],[8,.56]];
 const RLV15=[[0,0],[.25,.2],[.5,.4],[.75,.5],[1,.65],[1.5,1.0],[2,1.3],[2.5,1.7],[3,1.9],[3.5,2.1],[4,2.3],[4.5,2.5]];
 const STAD20=[[0,0],[.5,.533],[1,.781],[1.5,1.22],[2,1.95],[2.5,2.71],[3,3.71],[3.5,4.51],[4,5.39]];
+const LOSS={hk:2.5,fbh:2.6,com:1}; // Zuschläge für Formteile, Verschraubungen, Bögen
 const tmKv=s=>s>0?0.02+1.18*s*s:0; // TopMeter (angenommen), s 0..1
 // Pumpen ALPHA2 (Kennlinien aus Datenblatt-Diagramm angenähert)
 const PUMPS={'ALPHA2 25-60':{H:Q=>Math.max(0,6.0-0.35*Q-0.55*Q*Q),CP:[1.5,3.0,4.5],PP:[[1.0,.5],[1.75,.875],[2.5,1.25]]},
@@ -202,11 +213,12 @@ function pumpH(p,mode,Qm3,train,Qd){const P=PUMPS[p];const Hmax=P.H(Qm3);
 const FBH=[['K1','Wohnen West (Nass)',9.65,6.8],['K2','Wohnen Ost (Trocken)',9.65,4.2],['K3','Küche',12.5,7.8],['K4','Eingang / Küche Ost',9.3,5.1],
  ['K5','Essen / Anbau',13.0,11.25],['K6','Gang / Reduit',5.0,5.0],['K7','WC',2.6,3.5]].map(([id,name,A,dist])=>{const W=30*A;let lh=W/(1.163*7);const min=lh<30;if(min)lh=30;
  return {id,name,A,W,lh,min,L:A/0.15+2*dist};});
-const HK=[['HK1','Zimmer Süd (Nische)',262,22.5],['HK2','Zimmer Ost',392,13.7],['HK3','Nebenraum Ost',130,4.3],['HK4','Schlafzimmer Ost',290,3.4],
- ['HK5','Schlafzimmer West',290,13.0],['HK6','Gang West',135,14.2],['HK7','Bad',168,5.9]].map(([id,name,W,L])=>({id,name,W,lh:W/(1.163*10),L,valve:'RA-N 15'}));
+// Heizlast OG 50 W/m² (HK3 min. 150 W); L = Vor- + Rücklauf ab Steigzone (aus dem Grundriss)
+const HK=[['HK1','Zimmer Süd (Nische)',436,22.3],['HK2','Zimmer Ost',654,14.2],['HK3','Nebenraum Ost',150,4.8],['HK4','Schlafzimmer Ost',483,3.9],
+ ['HK5','Schlafzimmer West',483,13.0],['HK6','Gang West',225,14.2],['HK7','Bad',280,5.9]].map(([id,name,W,L])=>({id,name,W,lh:W/(1.163*10),L,valve:'RA-N 15'}));
 const groups={
  fbh:{name:'Gruppe 1 · Fussbodenheizung',pump:'ALPHA2 25-40',mix:true,Qd:FBH.reduce((s,f)=>s+f.lh,0)},
- hk:{name:'Gruppe 2 · Heizkörper',pump:'ALPHA2 25-60',mix:false,Qd:HK.reduce((s,h)=>s+h.lh,0)}};
+ hk:{name:'Gruppe 2 · Heizkörper',pump:'ALPHA2 25-40',mix:false,Qd:HK.reduce((s,h)=>s+h.lh,0)}};
 // ----- Zustand -----
 let S;
 function reset(){S={train:true,
@@ -215,10 +227,11 @@ function reset(){S={train:true,
 reset();
 const ranKv=(h,s)=>lerp(h.valve==='RA-N 10'?RAN10:RAN15,s);
 function hkBranch(h,st){if(!st.thermo[h.id])return null;const kr=ranKv(h,st.ran[h.id]),kl=lerp(RLV15,st.rlv[h.id]);if(kl<=0)return null;
- return Q=>pipeDp(Q,.012,h.L,4)+kvDp(Q,kr)+kvDp(Q,kl)+kvDp(Q,2.5);}
+ return Q=>LOSS.hk*pipeDp(Q,.010,h.L,4+1.2*h.L,.55e-6)+kvDp(Q,kr)+kvDp(Q,kl)+kvDp(Q,2.5);}
 function fbhBranch(f,st){if(!st.hand[f.id]||st.tm[f.id]<=0)return null;const k=tmKv(st.tm[f.id]);return Q=>FBHPIPE(Q,f)+kvDp(Q,k)+kvDp(Q,1.5);}
-const FBHPIPE=(Q,f)=>pipeDp(Q,.012,f.L,8+0.6*f.L/2.5,0.8e-6);
-function common(Q,mix){let d=pipeDp(Q,.020,18,10)+3*kvDp(Q,6.0);if(mix)d+=kvDp(Q,4.0);return d;}
+const FBHPIPE=(Q,f)=>LOSS.fbh*pipeDp(Q,.012,f.L,8+0.6*f.L/2.5,0.8e-6);
+function common(Q,mix){// Gruppe + Verteilleitungen: HK-Gruppe mit Steigleitung bis OG, FBH-Gruppe kurz (Verteiler direkt über dem Keller)
+ let d=mix?pipeDp(Q,.020,10,8)+kvDp(Q,4.0):LOSS.com*pipeDp(Q,.016,24,25);d+=3*kvDp(Q,6.0);return d;}
 function invert(fn,dp){let lo=0,hi=3000;if(fn(hi)<dp)return hi;for(let i=0;i<50;i++){const m=(lo+hi)/2;if(fn(m)<dp)lo=m;else hi=m;}return lo;}
 function solveGroup(key){const g=groups[key],st=S[key];
  const br=key==='hk'?HK.map(h=>hkBranch(h,st)):FBH.map(f=>fbhBranch(f,st));
@@ -234,7 +247,7 @@ function solveGroup(key){const g=groups[key],st=S[key];
  return out;}
 function curve(key,mode,n=60){const g=groups[key];const pts=[];for(let i=0;i<=n;i++){const Q=i/n*1.2;pts.push([Q,pumpH(g.pump,mode,Q,S.train,g.Qd/1000)]);}return pts;}
 function solveAll(){return {fbh:solveGroup('fbh'),hk:solveGroup('hk')};}
-return {FBHPIPE,pipeDp,S:()=>S,set:(fn)=>{fn(S);},reset,solveAll,curve,groups,FBH,HK,MODES,PUMPS,lerp,STAD20,RAN15,RAN10,RLV15,ranKv};
+return {LOSS,common,hkBranch,fbhBranch,FBHPIPE,pipeDp,S:()=>S,set:(fn)=>{fn(S);},reset,solveAll,curve,groups,FBH,HK,MODES,PUMPS,lerp,STAD20,RAN15,RAN10,RLV15,ranKv};
 })();
 if(typeof module!=='undefined')module.exports=SIM;
 
@@ -303,7 +316,7 @@ function gauge(p,face,r=.045,txt){const g=new THREE.Group();const d=new THREE.Me
 
 
 // ---------- Simulation-Objekte ----------
-const CTL={pump:{},stad:{},head:{},float:{},hand:{},flow:{}};
+const CTL={pump:{},stad:{},head:{},float:{},hand:{},flow:{},ring:{},nip:{}};const HEADON={};
 function ctl(o,c){o.traverse(m=>{if(m.isMesh)m.userData.ctl=c;});return o;}
 function canvasTex(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return {t,c,g};}
 // Symbole der Betriebsarten (Kennlinien-Piktogramme)
@@ -321,38 +334,40 @@ function alpha2(type){
  for(const z of [-.09,.09]){const h=new THREE.Mesh(new THREE.CylinderGeometry(.037,.037,.026,6),M.brass);h.rotation.x=Math.PI/2;h.position.z=z+(z<0?-.013:.013);g.add(h);}
  const mot=new THREE.Mesh(new THREE.CylinderGeometry(.052,.056,.085,32),red);mot.rotation.z=-Math.PI/2;mot.position.x=.08;g.add(mot);
  for(let i=0;i<12;i++){const a=i/12*Math.PI*2;const r=new THREE.Mesh(new THREE.BoxGeometry(.07,.005,.012),red);r.position.set(.08,Math.cos(a)*.056,Math.sin(a)*.056);r.rotation.x=a;g.add(r);}
- const cb=new THREE.Mesh(new THREE.BoxGeometry(.04,.118,.118),face);cb.position.x=.1425;g.add(cb);
- const tx=canvasTex(256,256);const fp=new THREE.Mesh(new THREE.PlaneGeometry(.112,.112),new THREE.MeshBasicMaterial({map:tx.t}));fp.position.x=.1641;fp.rotation.set(Math.PI/2,Math.PI/2,0);g.add(fp);
+ const cb=new THREE.Mesh(new THREE.CylinderGeometry(.064,.064,.04,40),face);cb.rotation.z=Math.PI/2;cb.position.x=.1425;g.add(cb);
+ for(const [yy,zz] of [[.05,.05],[-.05,.05],[.05,-.05],[-.05,-.05]]){const sc=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.042,10),face);sc.rotation.z=Math.PI/2;sc.position.set(.1425,yy,zz);g.add(sc);}
+ const tx=canvasTex(256,256);const fp=new THREE.Mesh(new THREE.CircleGeometry(.06,48),new THREE.MeshBasicMaterial({map:tx.t}));fp.position.x=.1641;fp.rotation.set(Math.PI/2,Math.PI/2,0);g.add(fp);
  // 3 Tasten Betriebsart + 2 Tasten Stufe (Canvas-Koordinaten -> lokal)
  const C2L=(cx,cy)=>[.166,(cx/256-.5)*.112,(.5-cy/256)*.112];
  const BT=[['PP',52,172],['CP',128,172],['FIX',204,172],['DN',90,226],['UP',166,226]];const btns={};
- for(const [id,cx,cy] of BT){const m=new THREE.Mesh(new THREE.CylinderGeometry(.0085,.0085,.006,20),mat(0x8d949b,{roughness:.4}));m.rotation.z=Math.PI/2;m.position.set(...C2L(cx,cy));g.add(m);btns[id]=m;}
+ for(const [id,cx,cy] of BT){const m=new THREE.Mesh(new THREE.TorusGeometry(.0085,.0016,8,24),mat(0x8d949b,{roughness:.4}));m.rotation.y=Math.PI/2;m.position.set(...C2L(cx,cy));g.add(m);btns[id]=m;
+  const hb=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.004,16),new THREE.MeshBasicMaterial({visible:false}));hb.rotation.z=Math.PI/2;hb.position.set(...C2L(cx,cy));hb.userData.btn=id;g.add(hb);btns['hb'+id]=hb;}
  const np=canvasTex(256,128);{const c=np.g;c.fillStyle='#f2f2ee';c.fillRect(0,0,256,128);c.fillStyle='#111';c.font='bold 26px Arial';c.fillText('GRUNDFOS',10,30);c.font='bold 22px Arial';c.fillText('ALPHA2 '+type+' 180',10,62);c.font='16px Arial';c.fillText('230 V · 50 Hz · PN 10 · TF 110',10,90);c.fillText(type.endsWith('60')?'P1 3–34 W · Hmax 6 m':'P1 3–22 W · Hmax 4 m',10,114);np.t.needsUpdate=true;}
  const pl=new THREE.Mesh(new THREE.PlaneGeometry(.07,.035),new THREE.MeshBasicMaterial({map:np.t}));pl.position.set(.08,0,.0575);g.add(pl);
  function draw(mode,watt){const c=tx.g;const fam=mode.startsWith('PP')?'PP':mode.startsWith('CP')?'CP':'FIX';const stg=fam==='FIX'?['I','II','III'].indexOf(mode)+1:+mode[2];
-  c.fillStyle='#1d2024';c.fillRect(0,0,256,256);c.fillStyle='#c8201f';c.fillRect(0,0,256,36);c.fillStyle='#fff';c.font='bold 22px Arial';c.fillText('GRUNDFOS',10,26);c.font='bold 17px Arial';c.fillText('ALPHA2',176,25);
-  c.fillStyle='#0b0d0e';c.fillRect(14,46,228,90);c.fillStyle='#7dff9a';c.font='bold 40px monospace';c.textAlign='left';c.fillText(fam==='FIX'?['I','II','III'][stg-1]:fam+stg,24,94);
-  c.textAlign='right';c.font='bold 30px monospace';c.fillText(Math.round(watt)+' W',234,94);
-  for(let k=1;k<=3;k++){c.fillStyle=k<=stg?'#7dff9a':'#2a3a2e';c.fillRect(24+(k-1)*26,106,20,20-0);}
-  c.fillStyle='#9aa3ab';c.font='15px Arial';c.textAlign='left';c.fillText(fam==='PP'?'Proportionaldruck':fam==='CP'?'Konstantdruck':'feste Drehzahl',110,124);
-  for(const [id,cx,cy] of BT){const col=(id===fam)?'#ffb000':'#cfd4d8';pumpIcon(c,id,cx,cy-20,col);}
+  c.fillStyle='#1b1d20';c.fillRect(0,0,256,256);c.fillStyle='#fff';c.textAlign='center';c.font='bold 20px Arial';c.fillText('GRUNDFOS',128,40);c.font='15px Arial';c.fillText('ALPHA2',128,58);
+  c.fillStyle='#7dff9a';c.font='bold 42px monospace';c.fillText(Math.round(watt)+'',112,104);c.font='bold 18px Arial';c.fillText('W',160,90);
+  // Modus-Anzeige: I II III links, Symbol + Stufenbalken rechts
+  ['I','II','III'].forEach((t,k)=>{c.fillStyle=(fam==='FIX'&&stg===k+1)?'#ffb000':'#4a5058';c.font='bold 16px Arial';c.fillText(t,52+k*22,132);});
+  if(fam!=='FIX'){pumpIcon(c,fam,168,122,'#ffb000');for(let k=1;k<=3;k++){c.fillStyle=k<=stg?'#ffb000':'#4a5058';c.fillRect(186+k*8,134-k*6,6,k*6);}}
+  for(const [id,cx,cy] of BT){const col=(id===fam)?'#ffb000':'#cfd4d8';pumpIcon(c,id,cx,cy,col);}
   c.textAlign='left';tx.t.needsUpdate=true;
-  for(const id of ['PP','CP','FIX'])btns[id].material.color.set(id===fam?0xffb000:0x8d949b);}
+  for(const id of ['PP','CP','FIX'])btns[id].material.color.set(id===fam?0xffb000:0x8d949b);c.textAlign='left';tx.t.needsUpdate=true;}
  draw('III',30);return {g,draw,btns};}
 function stadValve(){
- const g=new THREE.Group();const am=mat(0xb48a4e,{metalness:.7,roughness:.35});
+ const g=new THREE.Group();const am=mat(0xc9a243,{metalness:.8,roughness:.3});const nip=[];
  const body=new THREE.Mesh(new THREE.SphereGeometry(.034,20,14),am);body.scale.set(1,1,1.3);g.add(body);
  g.add(cylZ(0,0,-.07,.07,.024,am));
  for(const z of [-.07,.07]){const h=new THREE.Mesh(new THREE.CylinderGeometry(.031,.031,.02,6),am);h.rotation.x=Math.PI/2;h.position.z=z;g.add(h);}
  const dir=new THREE.Vector3(1,0,1).normalize();g.add(cylAxis([0,0,0],[1,0,1],.08,.017,am));
  const hw=new THREE.Group();hw.position.copy(dir.clone().multiplyScalar(.095));hw.quaternion.setFromUnitVectors(UP,dir);
- hw.add(new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.03,28),mat(0xe8762c,{roughness:.5})));
- for(let i=0;i<14;i++){const a=i/14*Math.PI*2;const rb=new THREE.Mesh(new THREE.BoxGeometry(.008,.03,.008),mat(0xcf641c));rb.position.set(Math.cos(a)*.04,0,Math.sin(a)*.04);hw.add(rb);}
+ const wr=mat(0x8e2b24,{roughness:.55});hw.add(new THREE.Mesh(new THREE.CylinderGeometry(.03,.032,.026,28),wr));
+ for(let i=0;i<4;i++){const a=i/4*Math.PI*2+Math.PI/4;const lb=new THREE.Mesh(new THREE.CylinderGeometry(.016,.016,.024,20),wr);lb.position.set(Math.cos(a)*.034,0,Math.sin(a)*.034);hw.add(lb);}
  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.008,28),mat(0x8d949b));cap.position.y=.019;hw.add(cap);
  const tx=canvasTex(128,128);const fc=new THREE.Mesh(new THREE.CircleGeometry(.026,28),new THREE.MeshBasicMaterial({map:tx.t}));fc.position.y=.0236;fc.rotation.x=-Math.PI/2;hw.add(fc);g.add(hw);
- [[-1,0xd62b22],[1,0x2a5bc4]].forEach(([s,c])=>{g.add(cylAxis([0,s*.025,-.015*s],[0,s,0],.03,.0075,am));g.add(cylAxis([0,s*.055,-.015*s],[0,s,0],.014,.0095,mat(c)));});
+ [[-1,0xd62b22],[1,0x2a5bc4]].forEach(([s,c])=>{g.add(cylAxis([0,s*.025,-.015*s],[0,s,0],.03,.0075,am));g.add(cylAxis([0,s*.035,-.015*s],[0,s,0],.014,.011,mat(0x5a5f64)));const cp=cylAxis([0,s*.055,-.015*s],[0,s,0],.014,.0095,mat(c));g.add(cp);nip.push(cp);});
  function draw(t){const c=tx.g;c.fillStyle='#e9ecee';c.fillRect(0,0,128,128);c.fillStyle='#111';c.textAlign='center';c.font='bold 46px monospace';c.fillText(t.toFixed(1),64,78);c.font='bold 15px Arial';c.fillText('STAD 20',64,106);tx.t.needsUpdate=true;}
- draw(4);return {g,draw};}
+ draw(4);return {g,draw,nip};}
 
 // ===================== WÄRMEPUMPE AUSSEN =====================
 {
@@ -498,7 +513,7 @@ function tank(cx,cy,z0,H,rOut,rIn,hot){
 }
 // distribution bar + 2 groups
 const groups=[{key:'fbh',ptype:'25-40',n:'Gruppe 1 · Fussbodenheizung',mix:true,yv:7.30,yr:7.62,zv:-0.55,zr:-0.62,xv:8.95,yvR:6.33,xr:9.00,yrR:6.27,mode:'Konstantdruck Δp-c'},
-              {key:'hk',ptype:'25-60',n:'Gruppe 2 · Heizkörper',mix:false,yv:8.40,yr:8.72,zv:-0.69,zr:-0.76,xv:8.92,yvR:7.68,xr:9.00,yrR:7.68,mode:'Proportionaldruck Δp-v'}];
+              {key:'hk',ptype:'25-40',n:'Gruppe 2 · Heizkörper',mix:false,yv:8.40,yr:8.72,zv:-0.69,zr:-0.76,xv:8.92,yvR:7.68,xr:9.00,yrR:7.68,mode:'Proportionaldruck Δp-v'}];
 {
  const vb=pipe([[4.12,7.0,-2.15],[4.12,9.7,-2.15]],.035,M.vl),rb=pipe([[4.30,7.0,-2.32],[4.30,9.7,-2.32]],.035,M.rl);
  reg(info(vb,'Verteilbalken Vorlauf','Neu',''),'heizung');reg(info(rb,'Verteilbalken Rücklauf','Neu',''),'heizung');
@@ -516,14 +531,15 @@ const groups=[{key:'fbh',ptype:'25-40',n:'Gruppe 1 · Fussbodenheizung',mix:true
   g.add(seg([x,G.yv,-1.75],[x,G.yr,-1.75],.016,M.rl));label('Mischer',[x+.1,G.yv,-1.7]);}
   // pump (Grundfos ALPHA2, realistisch)
   const PA=alpha2(G.ptype);PA.g.position.set(x,G.yv,-1.45);const pump=PA.g;CTL.pump[G.key]=PA;
-  info(pump,'Grundfos ALPHA2 '+G.ptype+' · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Typenschild oben auf dem Motor. Tasten: PP (Proportionaldruck), CP (Konstantdruck), I–III (feste Drehzahl), ▲▼ Stufe 1–3. Ziel: die kleinste Einstellung, mit der alle Sollwerte erreicht werden. Richtig für diese Gruppe: '+G.mode+'.');ctl(pump,{type:'pump',key:G.key});for(const [id,m] of Object.entries(PA.btns))m.userData.ctl={type:'pbtn',key:G.key,b:id};g.add(pump);
+  info(pump,'Grundfos ALPHA2 '+G.ptype+' · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Typenschild oben auf dem Motor. Tasten: PP (Proportionaldruck), CP (Konstantdruck), I–III (feste Drehzahl), ▲▼ Stufe 1–3. Ziel: die Einstellung mit dem kleinsten Stromverbrauch, bei der alle Sollwerte erreicht werden – das muss der Monteur selbst herausfinden.');ctl(pump,{type:'pump',key:G.key});for(const [id,m] of Object.entries(PA.btns))m.userData.ctl={type:'pbtn',key:G.key,b:id.replace('hb','')};g.add(pump);
   // STAD (IMI STAD DN 20, realistisch)
-  const SZ=-1.45;const SA=stadValve();SA.g.position.set(x,G.yr,SZ);SA.g.rotation.x=Math.PI;/* Flussrichtung: Rücklauf fliesst nach unten */const st=SA.g;CTL.stad[G.key]=SA;
+  const SZ=-1.45;const SA=stadValve();CTL.nip[G.key]=SA.nip;SA.g.position.set(x,G.yr,SZ);SA.g.rotation.x=Math.PI;/* Flussrichtung: Rücklauf fliesst nach unten */const st=SA.g;CTL.stad[G.key]=SA;
   info(st,'IMI STAD DN 20 · '+G.n,'Neu · Technik KG · antippen zum Einstellen','Sitzt im Rücklauf der Gruppe oberhalb des Mischer-Bypasses, also im Kreis, den die Gruppenpumpe antreibt – nur so misst es den Volumenstrom, der wirklich zu den Verbrauchern fliesst. Am Handrad wird die Voreinstellung (0–4 Umdrehungen) eingestellt, an den Messnippeln (rot/blau) wird das TA-SCOPE angeschlossen.');ctl(st,{type:'stad',key:G.key});g.add(st);
   g.add(gauge([x+.05,G.yv,-1.18],[1,0,0],.032));g.add(gauge([x+.05,G.yr,-1.18],[1,0,0],.032));
   g.add(ballValve([x,G.yr,-2.18],[1,0,0],[0,0,-1],M.redh));
   info(g,G.n,'Neu · Technik KG','Von unten nach oben – Vorlauf (rot): Kugelhahn, '+(G.mix?'3-Weg-Mischer mit Stellmotor, ':'')+'Grundfos-Pumpe, Thermometer, Kugelhahn. Rücklauf (blau): Entleerung, '+(G.mix?'Bypass zum Mischer, ':'')+'STAD (im Pumpenkreis), Thermometer, Kugelhahn. '+(G.mix?'Gemischt (tiefere Vorlauftemperatur für die FBH). ':'Ungemischt: die WP liefert direkt die Heizkörper-Temperatur. ')+'Soll-Pumpenmodus: '+G.mode+'.');
   pump.traverse(c=>{if(c.isMesh)c.userData.info=pump.userData.info;});st.traverse(c=>{if(c.isMesh)c.userData.info=st.userData.info;});
+  {const sg=new THREE.Mesh(new THREE.PlaneGeometry(.30,.075),new THREE.MeshBasicMaterial({map:textTex([G.mix?'Fussbodenheizung EG':'Heizkörper OG'],600,150,G.key==='fbh'?'GRUPPE 1':'GRUPPE 2')}));sg.position.set(x+.04,(G.yv+G.yr)/2,-0.78);sg.rotation.set(Math.PI/2,Math.PI/2,0);g.add(sg);}
   reg(g,'heizung');label(G.n,[x,(G.yv+G.yr)/2,-0.85],'h');
   label('ALPHA2 '+G.ptype,[x+.12,G.yv,-1.33]);label('STAD DN 20',[x+.1,G.yr,-1.58]);
   // ceiling routes + risers
@@ -539,10 +555,6 @@ const groups=[{key:'fbh',ptype:'25-40',n:'Gruppe 1 · Fussbodenheizung',mix:true
  }
 }
 
-// Abgleichplan Heizkörper an der Wand bei den Gruppen
-{const lines=['Gruppe 1 FBH:  '+SIM.groups.fbh.Qd.toFixed(0)+' l/h  (Pumpe ALPHA2 25-40)','Gruppe 2 HK:   '+SIM.groups.hk.Qd.toFixed(0)+' l/h  (Pumpe ALPHA2 25-60)',''].concat(SIM.HK.map(h=>h.id+'  '+h.name.padEnd(20,' ')+h.lh.toFixed(1)+' l/h')).concat(['','50/40 °C · 30 W/m² · Toleranz ±10 %']);
- const p=new THREE.Mesh(new THREE.PlaneGeometry(.42,.52),new THREE.MeshBasicMaterial({map:textTex(lines,600,740,'Abgleichplan Heizung')}));p.position.set(3.962,9.25,-1.35);p.rotation.set(Math.PI/2,Math.PI/2,0);
- reg(info(p,'Abgleichplan Heizung','Technik KG','Soll-Volumenströme der beiden Gruppen und aller Heizkörper. Die Voreinstellungen am RA-N muss der Monteur selbst finden.'),'heizung');label('Abgleichplan',[3.97,9.25,-1.0]);}
 var AVATAR=null;
 // Avatar: Schweizer Heizungsmonteur (eigener Entwurf, weiche Formen)
 {const a=new THREE.Group();const X=6.7,Y=6.35,Z=FL;
@@ -574,13 +586,13 @@ var AVATAR=null;
  const hr=new THREE.Mesh(new THREE.SphereGeometry(.11,24,12,0,Math.PI*2,0,Math.PI*.55),hair);hr.position.set(0,0,1.715);hr.rotation.x=Math.PI/2;hr.rotation.z=-.3;hr.scale.set(1,1.18,.9);P(hr);
  sph(.08,mat(0x7a5a45,{roughness:.95}),[-.05,0,1.63],[.6,.95,.55]);
  for(const s of [-1,1]){sph(.012,mat(0x1a1a1a),[-.1,s*.035,1.715]);sph(.02,mat(0x22262a,{transparent:true,opacity:.55}),[-.09,s*.04,1.775],[.5,1.3,.6]);}
- // Umhängetasche: Riemen rechte Schulter -> linke Hüfte, Tasche links
- P(seg([-.155,-.17,1.47],[-.155,.22,1.02],.013,acc));P(seg([.115,-.17,1.47],[.115,.22,1.02],.013,acc));P(ball([-.02,-.19,1.5],.02,acc));
- const bg=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.16,6,12),bag);bg.rotation.x=Math.PI/2;bg.position.set(-.01,.27,.95);bg.scale.set(1,1.1,.75);P(bg);P(box(-.06,.2,1.02,.05,.34,1.035,acc));
- P(box(-.05,.24,1.03,.03,.29,1.13,mat(0x383c41)));P(box(-.052,.245,1.06,-.048,.285,1.11,mat(0x7fd0ff)));  // TA-SCOPE
- P(box(.0,.22,1.03,.06,.235,1.16,mat(0x15181b)));                                               // Tablet
- P(seg([-.08,.31,1.03],[-.08,.31,1.17],.005,M.chrome));P(seg([-.08,.31,1.17],[-.04,.31,1.17],.005,M.chrome)); // Inbusschlüssel
- P(seg([.04,.29,1.03],[.04,.29,1.12],.012,mat(0xc8201f)));                                        // Schraubenzieher
+ // Umhängetasche: Riemen über die rechte Schulter, Tasche an der linken Hüfte (Blick nach -x: links = -y)
+ P(seg([-.155,.17,1.47],[-.155,-.22,1.02],.013,acc));P(seg([.115,.17,1.47],[.115,-.22,1.02],.013,acc));P(ball([-.02,.19,1.5],.02,acc));
+ const bg=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.16,6,12),bag);bg.rotation.x=Math.PI/2;bg.position.set(-.01,-.27,.95);bg.scale.set(1,1.1,.75);P(bg);P(box(-.06,-.34,1.02,.05,-.2,1.035,acc));
+ P(box(-.05,-.29,1.03,.03,-.24,1.13,mat(0x383c41)));P(box(-.052,-.285,1.06,-.048,-.245,1.11,mat(0x7fd0ff)));  // TA-SCOPE
+ P(box(.0,-.235,1.03,.06,-.22,1.16,mat(0x15181b)));                                               // Handy
+ P(seg([-.08,-.31,1.03],[-.08,-.31,1.17],.005,M.chrome));P(seg([-.08,-.31,1.17],[-.04,-.31,1.17],.005,M.chrome)); // Inbusschlüssel
+ P(seg([.04,-.29,1.03],[.04,-.29,1.12],.012,mat(0xc8201f)));                                        // Schraubenzieher
  a.position.set(X,Y,Z);a.rotation.z=Math.PI/2;AVATAR=a;
  reg(info(a,'Monteur (Avatar)','Eigener Entwurf','Schweizer Heizungsmonteur: Sicherheitsschuhe S3 mit Stahlkappe, Arbeitshose mit Knieschutz und Reflexstreifen, Polo, Arbeitshandschuhe, Schutzbrille. In der Umhängetasche: TA-SCOPE, Tablet, Inbusschlüssel, Schraubenzieher. In VR sieht man beim Blick nach unten Hände und Tasche.'),'heizung');
  label('Monteur',[X,Y,FL+1.95],'h');}
@@ -592,8 +604,7 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
  g.add(box(X1-.01,Y0,Z0,X1,Y1,Z1,M.white));g.add(box(X0,Y0,Z0,X1,Y0+.01,Z1,M.white));g.add(box(X0,Y1-.01,Z0,X1,Y1,Z1,M.white));g.add(box(X0,Y0,Z1-.01,X1,Y1,Z1,M.white));
  g.add(box(X0,Y0,Z0,X0+.01,Y1,0.12,M.white)); // Sockelblende
  const door=new THREE.Group();door.add(box(0,-(Y1-Y0),0.12,.012,0,Z1,M.white));
- const plan=new THREE.Mesh(new THREE.PlaneGeometry(.5,.62),new THREE.MeshBasicMaterial({map:textTex(circuits.map(c=>c[0]+'  '+c[1].padEnd(22,' ')+c[2].toFixed(1)+' l/min').concat(['','Gruppe 1: '+(SIM.groups.fbh.Qd/60).toFixed(2)+' l/min ('+SIM.groups.fbh.Qd.toFixed(0)+' l/h)','30 W/m² · 35/28 °C · min. 0.5 l/min']),640,520,'Abgleichplan FBH')}));
- plan.position.set(.014,-.45,.55);plan.rotation.set(Math.PI/2,Math.PI/2,0);door.add(plan);
+
  door.position.set(X0,Y1,0);door.rotation.z=-1.75;g.add(door);
  // Balken vorne (x 9.00): Vorlauf oben, Rücklauf unten
  const XB=9.00,XR=9.07;
@@ -605,7 +616,7 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
  for(const z of [0.75,0.45]){g.add(seg([XB,7.06,z],[XB,7.09,z],.012,M.brass));g.add(cylZ(XB,7.09,z,z+.05,.012,M.chrome));}
  circuits.forEach((c,i)=>{const y=6.42+i*.085;
   // TopMeter vorne-oben am Vorlauf
-  const tm=new THREE.Mesh(new THREE.CylinderGeometry(.013,.013,.11,16),M.glass);tm.rotation.x=Math.PI/2;tm.position.set(XB,y,0.83);g.add(tm);
+  const tm=new THREE.Mesh(new THREE.CylinderGeometry(.013,.013,.11,16),M.glass);tm.rotation.x=Math.PI/2;tm.position.set(XB,y,0.83);g.add(tm);g.add(cylZ(XB,y,.758,.778,.017,M.redh,20));
   {const sc=canvasTex(64,256);const c=sc.g;c.fillStyle='#f4f4f0';c.fillRect(0,0,64,256);c.fillStyle='#111';c.font='bold 22px Arial';c.textAlign='right';for(let l=1;l<=5;l++){const yy=256-(4+l/5*(256-8)*.82)-20;c.fillRect(40,yy,24,3);c.fillText(l,36,yy+8);}for(let l=.5;l<5;l+=1){const yy=256-(4+l/5*(256-8)*.82)-20;c.fillRect(50,yy,14,2);}
    sc.t.needsUpdate=true;const p=new THREE.Mesh(new THREE.PlaneGeometry(.024,.096),new THREE.MeshBasicMaterial({map:sc.t}));p.position.set(XB+.014,y,.828);p.rotation.set(Math.PI/2,-Math.PI/2,0);g.add(p);}
   const fl=new THREE.Mesh(new THREE.CylinderGeometry(.0128,.0128,.0022,24),M.redh);fl.rotation.x=Math.PI/2;fl.position.set(XB,y,.79);g.add(fl);CTL.float[c[0]]=fl;
@@ -619,45 +630,80 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
    const sp=new THREE.Mesh(new THREE.PlaneGeometry(.06,.03),new THREE.MeshBasicMaterial({map:st.t}));sp.position.set(XR-.0095,y+.0175,.28);sp.rotation.set(Math.PI/2,-Math.PI/2,0);g.add(sp);}
   g.add(pipe([[XB,y+.035,0.45],[XR,y+.035,0.45],[XR,y+.035,-0.02]],.008,M.pex));
  });
- info(g,'FBH-Verteilerkasten EG (7 Kreise)','Neu · EG Reduit · antippen zum Einstellen','Zuleitung von unten mit Kugelhahn im Vor- und Rücklauf. Vorlauf-Balken oben mit TopMeter-Durchflussanzeigern (0–5 l/min, rote Marke = Schwimmer), Rücklauf-Balken unten mit blauen Handrädern zum Absperren der Kreise (keine Stellantriebe). Alle Kreis-Abgänge führen nach hinten und hinten runter, damit TopMeter und Ventile vorne frei zugänglich sind. Im Deckel hängt der Abgleichplan.');
- ctl(g,{type:'fbh'});g.traverse(m=>{if(m.userData.pend)m.userData.ctl=m.userData.pend;});reg(g,'heizung');label('FBH-Verteiler mit TopMetern',[9.0,6.7,1.1],'h');label('Abgleichplan',[8.6,7.3,0.7]);
- {const sh=new THREE.Mesh(new THREE.PlaneGeometry(.21,.28),new THREE.MeshBasicMaterial({map:textTex(SIM.FBH.map(f=>f.id+'  '+f.name.padEnd(20,' ')+(f.lh/60).toFixed(2).replace('.',',')+' l/min').concat(['','Soll · am TopMeter ablesen']),560,560,'Soll FBH-Kreise')}));sh.position.set(9.094,7.32,1.35);sh.rotation.set(Math.PI/2,-Math.PI/2,0);reg(info(sh,'Soll-Blatt FBH','EG','Soll-Volumenstrom jedes Kreises.'),'heizung');}
+ info(g,'FBH-Verteilerkasten EG (7 Kreise)','Neu · EG Reduit · antippen zum Einstellen','Zuleitung von unten mit Kugelhahn im Vor- und Rücklauf. Vorlauf-Balken oben mit TopMeter-Durchflussanzeigern (0–5 l/min, rote Marke = Schwimmer), Rücklauf-Balken unten mit blauen Handrädern zum Absperren der Kreise (keine Stellantriebe). Alle Kreis-Abgänge führen nach hinten und hinten runter, damit TopMeter und Ventile vorne frei zugänglich sind.');
+ ctl(g,{type:'fbh'});g.traverse(m=>{if(m.userData.pend)m.userData.ctl=m.userData.pend;});reg(g,'heizung');label('FBH-Verteiler mit TopMetern',[9.0,6.7,1.1],'h');
+
  label('Absperrung Eintritt',[8.9,6.3,0.62]);
  // Steigzone Heizkörper: Schacht verkleidet (EG)
  const sh=box(8.85,7.55,0.0,9.10,7.76,2.50,mat(0xf1efe9));
  reg(info(sh,'Steigzone Heizkörper (verkleidet)','Neu · EG Reduit','Vor- und Rücklauf der Heizkörpergruppe steigen hier in einem Gipskarton-Schacht ins OG. Dort laufen sie im Bodenaufbau zu den Heizkörpern (Knopf «Verdeckt» zeigt sie).'),'heizung');
 }
-// ===================== EG: BODENAUFBAU =====================
+// ===================== EG: BODENAUFBAU (Treppe bis Rohbeton) =====================
+function meander(x0,x1,ya,yb,sp,z,r,m){ // Rohre längs y, 180°-Bögen (Halbtorus) an den Enden
+ const g=new THREE.Group();let k=0;const rad=sp/2;
+ for(let x=x0;x<=x1+1e-6;x+=sp,k++){const up=k%2===0;const yS=up?ya:yb,yE2=up?yb:ya;g.add(seg([x,yS,z],[x,yE2,z],r,m,10));
+  if(x+sp<=x1+1e-6){const t=new THREE.Mesh(new THREE.TorusGeometry(rad,r,8,16,Math.PI),m);t.position.set(x+rad,yE2,z);if(!up)t.rotation.z=Math.PI;g.add(t);}}
+ return g;}
 {
- const xa=3.9,xm=6.5,xb=9.1,yC=7.89,yB=9.10,yA=10.30,yE=11.6;
- const g=new THREE.Group();
- const nass=new THREE.Group(),tro=new THREE.Group();
- // Nass: Dämmung -0.100..-0.067, Rohr c -0.0585 r .0085, Anhydrit -0.067..-0.010, Platten -0.010..0
- nass.add(box(xa,yC,-.100,xm,yE,-.068,M.eps));nass.add(box(xa,yC,-.068,xm,yE,-.067,M.foil));
- nass.add(box(xa,yB,-.067,xm,yE,-.010,M.anh));nass.add(box(xa,yA,-.010,xm,yE,0,M.tile));
- for(let x=xa+.15;x<xm-.05;x+=.6)for(let y=yA;y<yE;y+=.6)nass.add(box(x-.002,y,-.0005,x+.002,Math.min(y+.6,yE),.0005,M.grey));
- // meander pipes along x, spacing 0.10
- {const pts=[];let k=0;for(let x=xa+.10;x<xm-.06;x+=.10,k++){const a=k%2?yE-.10:yC+.08,b=k%2?yC+.08:yE-.10;pts.push([x,a,-.0585],[x,b,-.0585]);}
-  nass.add(pipe(pts,.0085,M.pex));}
- info(nass,'Bodenaufbau NASS · Anhydrit-Fliessestrich','Neu · EG Wohnen West','Von unten: Rohbetondecke, Wärme-/Trittschalldämmung mit Systemplatte, FBH-Rohr 17 mm, Anhydrit-Fliessestrich mit 4 cm Überdeckung über dem Rohr, Plattenbelag. Total ca. 10 cm. Hinten fertig mit Platten, Mitte nur Estrich, vorne Rohre offen. Die Rohre laufen quer zur Stufe und kommen so sichtbar aus dem Estrich heraus. Ringsum der Randdämmstreifen.');
- // Trocken: Dämmung -0.100..-0.060, Therm25 -0.060..-0.035 (geschlitzt), Estrich-Element -0.035..-0.010, Parkett
- tro.add(box(xm,yC,-.100,xb,yE,-.060,M.eps));
+ const xa=3.9,xm=6.5,xb=9.1,yC=7.89,yE=11.6;const g=new THREE.Group();
+ const conc=mat(0x9a968e,{roughness:.95}),tss=mat(0xd8e4c8,{roughness:.95});
+ // NASS (Rohbeton -0.100): Trittschall 20 mm, Wärmedämmung + Systemfolie, Rohr 16 mm, Anhydrit 4 cm über Rohr, Platten
+ const nb=[yC,8.45,9.0,9.6,10.4,yE];const nass=new THREE.Group();
+ nass.add(box(xa,yC,-.1005,xm,nb[1],-.0995,conc));
+ nass.add(box(xa,nb[1],-.100,xm,yE,-.080,tss));
+ nass.add(box(xa,nb[2],-.080,xm,yE,-.068,M.eps));nass.add(box(xa,nb[2],-.068,xm,yE,-.067,M.foil));
+ nass.add(box(xa,nb[3],-.067,xm,yE,-.010,M.anh));nass.add(box(xa,nb[4],-.010,xm,yE,0,M.tile));
+ for(let x=xa+.15;x<xm-.05;x+=.6)nass.add(box(x-.002,nb[4],-.0005,x+.002,yE,.0005,M.grey));
+ nass.add(meander(xa+.12,xm-.12,yC+.10,yE-.10,.10,-.0585,.008,M.pex));
+ info(nass,'Bodenaufbau NASS · Anhydrit-Fliessestrich','Neu · EG Wohnen West','Treppe von vorne nach hinten: Rohbeton · Trittschalldämmung · Wärmedämmung mit Systemfolie · FBH-Rohr 16 mm · Anhydrit-Fliessestrich (4 cm über dem Rohr) · Plattenbelag. Total 10 cm. Vorne «schweben» die Rohre, weil die Dämmung darunter weggeschnitten ist.');
+ // TROCKEN: höherer Rohbeton (-0.060) – keine Dämmung; Fermacell Therm25 geschlitzt, Estrich-Element, Parkett
+ const tb=[yC,8.45,9.6,10.4,yE];const tro=new THREE.Group();
+ tro.add(box(xm,yC,-.100,xb,yE,-.060,conc));
  const sp=.15,gw=.018;let xs=[];for(let x=xm+.10;x<xb-.06;x+=sp)xs.push(x);
- let prev=xm;for(const x of xs){tro.add(box(prev,yC,-.060,x-gw/2,yE,-.035,M.ferm));prev=x+gw/2;}tro.add(box(prev,yC,-.060,xb,yE,-.035,M.ferm));
- for(const x of xs)tro.add(box(x-gw/2,yC,-.060,x+gw/2,yE,-.058,M.ferm));
- tro.add(box(xm,yB,-.035,xb,yE,-.010,M.ferm));tro.add(box(xm,yA,-.010,xb,yE,0,M.parq));
- for(let y=yA;y<yE;y+=.19)tro.add(box(xm,y,-.0003,xb,y+.004,.0004,mat(0xa8824f)));
- {const pts=[];xs.forEach((x,k)=>{const a=k%2?yE-.10:yC+.08,b=k%2?yC+.08:yE-.10;pts.push([x,a,-.047],[x,b,-.047]);});tro.add(pipe(pts,.006,M.pex));}
- info(tro,'Bodenaufbau TROCKEN · Fermacell geschlitzt','Neu · EG Wohnen Ost','Von unten: Rohbetondecke, Dämmung, Fermacell Therm25 (geschlitzte Gipsfaserplatte, Rohr 12 mm in den Fräsungen), Fermacell Estrich-Element, Parkett. Kein Wasser im Bau, sofort belegbar. Ebenfalls mit Randdämmstreifen.');
- // Randdämmstreifen
- const rd=new THREE.Group();const t=.008,h0=-.100,h1=.012;
- rd.add(box(xa,yC,h0,xa+t,yE,h1,M.rand));rd.add(box(xb-t,yC,h0,xb,yE,h1,M.rand));rd.add(box(xa,yE-t,h0,xb,yE,h1,M.rand));rd.add(box(xa,yC,h0,xb,yC+t,h1,M.rand));rd.add(box(xm-t/2,yC,h0,xm+t/2,yE,h1,M.rand));
- info(rd,'Randdämmstreifen','Neu · EG','Trennt den schwimmenden Estrich von Wänden und Bauteilen (Trittschall, Dehnung). Zwischen Nass- und Trockenbereich als Bewegungsfuge. Erst nach dem Verlegen des Belags bündig abschneiden.');
+ let prev=xm;for(const x of xs){tro.add(box(prev,tb[1],-.060,x-gw/2,yE,-.035,M.ferm));prev=x+gw/2;}tro.add(box(prev,tb[1],-.060,xb,yE,-.035,M.ferm));
+ tro.add(box(xm,tb[2],-.035,xb,yE,-.010,M.ferm));tro.add(box(xm,tb[3],-.010,xb,yE,0,M.parq));
+ for(let y=tb[3];y<yE;y+=.19)tro.add(box(xm,y,-.0003,xb,y+.004,.0004,mat(0xa8824f)));
+ tro.add(meander(xs[0],xs[xs.length-1],yC+.10,yE-.10,sp,-.047,.008,M.pex));
+ info(tro,'Bodenaufbau TROCKEN · Fermacell geschlitzt','Neu · EG Wohnen Ost','Treppe: Rohbeton (4 cm höher als beim Nassaufbau, damit der Fertigboden gleich hoch ist) · Fermacell Therm25 (geschlitzte Gipsfaserplatte, Rohr in den Fräsungen) · Fermacell Estrich-Element · Parkett. Nur 6 cm Aufbau, aber keine Dämmung.');
+ const rd=new THREE.Group();const t=.008,h1=.012;
+ rd.add(box(xa,yC,-.10,xa+t,yE,h1,M.rand));rd.add(box(xb-t,yC,-.06,xb,yE,h1,M.rand));rd.add(box(xa,yE-t,-.10,xb,yE,h1,M.rand));rd.add(box(xm-t/2,yC,-.10,xm+t/2,yE,h1,M.rand));
+ info(rd,'Randdämmstreifen','Neu · EG','Trennt den schwimmenden Estrich von Wänden und Bauteilen (Trittschall, Dehnung). Zwischen Nass- und Trockenbereich als Bewegungsfuge.');
  g.add(nass,tro,rd);reg(g,'heizung');
- label('Nass: Anhydrit-Fliessestrich',[5.2,8.3,0.05],'h');label('Trocken: Fermacell geschlitzt',[7.8,8.3,0.05],'h');label('Randdämmstreifen',[3.95,9.5,0.05]);
- label('Platten',[5.2,11.0,0.05]);label('Parkett',[7.8,11.0,0.05]);
- const dsc=label('Estrich',[5.2,9.7,0.05]);label('Estrich-Element',[7.8,9.7,0.05]);
+ label('Rohbeton',[5.2,8.15,-0.05]);label('Trittschall',[5.2,8.7,-0.03]);label('Wärmedämmung',[5.2,9.3,-0.02]);label('Anhydrit',[5.2,10.0,0.04]);label('Platten',[5.2,11.0,0.05]);
+ label('Rohbeton (höher)',[7.8,8.15,-0.02]);label('Therm25 geschlitzt',[7.8,9.0,-0.01]);label('Estrich-Element',[7.8,10.0,0.03]);label('Parkett',[7.8,11.0,0.05]);
+ label('NASS',[4.6,7.95,0.15],'h');label('TROCKEN',[8.4,7.95,0.15],'h');
 }
+// ---------- Danfoss RA-N (Eckventil) mit Voreinstellring und abnehmbarem Kopf ----------
+const NICK=mat(0xd5d9dc,{metalness:.9,roughness:.25});
+function frameAt(p,away){const f=new THREE.Group();f.position.set(...p);f.up.set(0,0,1);f.lookAt(new THREE.Vector3(p[0]+away[0],p[1]+away[1],p[2]+away[2]));return f;}
+function ranValve(p,away,reach){const f=frameAt(p,away);
+ f.add(new THREE.Mesh(new THREE.SphereGeometry(.017,16,12),NICK));
+ const out=new THREE.Mesh(new THREE.CylinderGeometry(.0105,.0105,reach,16),NICK);out.rotation.x=Math.PI/2;out.position.z=-reach/2;f.add(out);
+ const nut=new THREE.Mesh(new THREE.CylinderGeometry(.017,.017,.016,6),NICK);nut.rotation.x=Math.PI/2;nut.position.z=-.03;f.add(nut);
+ const tail=new THREE.Mesh(new THREE.CylinderGeometry(.0125,.0125,.014,16),M.brass);tail.rotation.x=Math.PI/2;tail.position.z=-reach+.007;f.add(tail);
+ const inl=new THREE.Mesh(new THREE.CylinderGeometry(.0105,.0105,.035,16),NICK);inl.position.y=-.02;f.add(inl);
+ const bon=new THREE.Mesh(new THREE.CylinderGeometry(.013,.015,.02,16),M.brass);bon.rotation.x=Math.PI/2;bon.position.z=.02;f.add(bon);
+ const mk=new THREE.Mesh(new THREE.ConeGeometry(.004,.008,3),M.redh);mk.position.set(0,.0175,.031);mk.rotation.x=Math.PI;f.add(mk); // feste Markierung oben
+ const rt=canvasTex(256,256);{const c=rt.g;c.fillStyle='#e4e7ea';c.beginPath();c.arc(128,128,128,0,7);c.fill();c.strokeStyle='#888';c.lineWidth=4;c.beginPath();c.arc(128,128,124,0,7);c.stroke();
+  c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';['1','2','3','4','5','6','7','N'].forEach((t,k)=>{const a=k*40*Math.PI/180;c.save();c.translate(128+Math.sin(a)*90,128-Math.cos(a)*90);c.rotate(a);c.font='bold 44px Arial';c.fillText(t,0,0);c.restore();
+   const a2=(k+.5)*40*Math.PI/180;if(k<7){c.fillRect(128+Math.sin(a2)*100-2,128-Math.cos(a2)*100-2,5,5);}});c.fillStyle='#9aa1a8';c.beginPath();c.arc(128,128,40,0,7);c.fill();rt.t.needsUpdate=true;}
+ const ring=new THREE.Group();ring.position.z=.034;const rs=new THREE.Mesh(new THREE.CylinderGeometry(.0195,.0195,.008,32),NICK);rs.rotation.x=Math.PI/2;ring.add(rs);
+ const face=new THREE.Mesh(new THREE.CircleGeometry(.0195,40),new THREE.MeshBasicMaterial({map:rt.t}));face.position.z=.0042;ring.add(face);f.add(ring);
+ const pin=new THREE.Mesh(new THREE.CylinderGeometry(.002,.002,.012,8),NICK);pin.rotation.x=Math.PI/2;pin.position.z=.044;f.add(pin);
+ const head=new THREE.Group();{const hm=new THREE.Mesh(new THREE.CylinderGeometry(.026,.027,.075,32),M.white.clone());hm.name='headBody';hm.rotation.x=Math.PI/2;hm.position.z=.078;head.add(hm);
+  for(let i=0;i<16;i++){const a=i/16*Math.PI*2;const rb=new THREE.Mesh(new THREE.BoxGeometry(.004,.004,.05),mat(0xe9e9e6));rb.position.set(Math.cos(a)*.027,Math.sin(a)*.027,.085);head.add(rb);}
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.004,32),mat(0xdedcd6));cap.rotation.x=Math.PI/2;cap.position.z=.117;head.add(cap);}
+ f.add(head);
+ return {g:f,head,set:s=>{ring.rotation.z=(s-1)*40*Math.PI/180;}};}
+function rlvValve(p,away,reach){const f=frameAt(p,away);
+ f.add(new THREE.Mesh(new THREE.SphereGeometry(.016,16,12),NICK));
+ const out=new THREE.Mesh(new THREE.CylinderGeometry(.0105,.0105,reach,16),NICK);out.rotation.x=Math.PI/2;out.position.z=-reach/2;f.add(out);
+ const nut=new THREE.Mesh(new THREE.CylinderGeometry(.017,.017,.016,6),NICK);nut.rotation.x=Math.PI/2;nut.position.z=-.028;f.add(nut);
+ const tail=new THREE.Mesh(new THREE.CylinderGeometry(.0125,.0125,.014,16),M.brass);tail.rotation.x=Math.PI/2;tail.position.z=-reach+.007;f.add(tail);
+ const inl=new THREE.Mesh(new THREE.CylinderGeometry(.0105,.0105,.03,16),NICK);inl.position.y=-.018;f.add(inl);
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,.022,24),NICK);cap.rotation.x=Math.PI/2;cap.position.z=.022;f.add(cap);
+ for(let i=0;i<20;i++){const a=i/20*Math.PI*2;const k=new THREE.Mesh(new THREE.BoxGeometry(.0015,.0015,.018),mat(0xbfc4c8,{metalness:.9,roughness:.3}));k.position.set(Math.cos(a)*.0152,Math.sin(a)*.0152,.022);f.add(k);}
+ return {g:f};}
 // ===================== OG: Fenster, Nische, Heizkörper =====================
 {
  const wall=mat(0xe8e4dc);
@@ -673,7 +719,7 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
  info(inf,'Brüstung mit Heizkörpernische (neu)','Geändert · OG Süd','Das bodentiefe Fenster wurde durch ein Brüstungsfenster ersetzt (Brüstung 82 cm). Darunter eine 12 cm tiefe Nische für den Heizkörper.');info(fr,'Brüstungsfenster 0.8 × 1.43 m','Geändert · OG Süd','Ersetzt das bodentiefe Fenster.');
  reg(inf,'heizung');reg(fr,'heizung');
  const rads=[
-  {n:'HK1 Zimmer Süd (Nische)',x0:5.69,x1:6.29,y0:0.29,y1:0.39,z0:2.98,z1:3.48,ax:'x'},
+  {n:'HK1 Zimmer Süd (Nische)',x0:5.80,x1:6.30,y0:0.29,y1:0.39,z0:2.98,z1:3.48,ax:'x'},
   {n:'HK2 Zimmer Ost',x0:8.96,x1:9.06,y0:1.60,y1:3.20,z0:2.92,z1:3.52,ax:'y'},
   {n:'HK3 Nebenraum Ost',x0:8.96,x1:9.06,y0:6.30,y1:7.50,z0:2.92,z1:3.52,ax:'y'},
   {n:'HK4 Schlafzimmer Ost',x0:8.96,x1:9.06,y0:8.80,y1:10.40,z0:2.92,z1:3.52,ax:'y'},
@@ -684,36 +730,32 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
   if(R.ax==='y'){g.add(box(R.x0,R.y0,R.z0,R.x0+.035,R.y1,R.z1,M.hk));g.add(box(R.x1-.035,R.y0,R.z0,R.x1,R.y1,R.z1,M.hk));g.add(box(R.x0,R.y0,R.z1-.01,R.x1,R.y1,R.z1,M.grey));
    const fx=R.x0<5?R.x1:R.x0-.002;for(let y=R.y0+.03;y<R.y1;y+=.05)g.add(box(fx,y,R.z0+.02,fx+.002,y+.01,R.z1-.02,mat(0xe4e4e0)));}
   else{g.add(box(R.x0,R.y0,R.z0,R.x1,R.y0+.035,R.z1,M.hk));g.add(box(R.x0,R.y1-.035,R.z0,R.x1,R.y1,R.z1,M.hk));g.add(box(R.x0,R.y0,R.z1-.01,R.x1,R.y1,R.z1,M.grey));}
-  // Anschluss-Seite: Vorlauf aussen (vom Heizkörper weg), Rücklauf innen
-  const inward=R.x0<5?1:-1;
-  let cx,cy,rx,ry;if(R.ax==='y'){cx=(R.x0+R.x1)/2;cy=R.y0-.09;rx=cx;ry=R.y0-.045;}else{cx=R.x0-.09;cy=(R.y0+R.y1)/2;rx=R.x0-.045;ry=cy;}
-  const va=new THREE.Group();va.add(pipe([[cx,cy,RZ],[cx,cy,R.z1-.055]],.008,M.vl));va.add(box(cx-.02,cy-.02,R.z1-.08,cx+.02,cy+.02,R.z1-.03,M.chrome));
-  const head=R.ax==='y'?cylAxis([cx,cy,R.z1-.055],[0,-1,0],.09,.026,M.white):cylAxis([cx,cy,R.z1-.055],[-1,0,0],.09,.026,M.white);va.add(head);
-  va.add(R.ax==='y'?seg([cx,cy,R.z1-.055],[cx,R.y0,R.z1-.055],.01,M.chrome):seg([cx,cy,R.z1-.055],[R.x0,cy,R.z1-.055],.01,M.chrome));
-  info(va,'Danfoss RA-N 15 Thermostatventil · '+R.n,'Neu · OG · antippen zum Einstellen','Ventil im Vorlauf mit Voreinstellung (1–7 und N). Abgleich: Voreinstellring auf den berechneten Wert drehen. Darauf der Thermostatkopf.');
-  const rv=new THREE.Group();const rz=R.z0+.04;rv.add(pipe([[rx,ry,RZ],[rx,ry,rz]],.008,M.rl));rv.add(box(rx-.018,ry-.018,rz-.02,rx+.018,ry+.018,rz+.02,M.chrome));
-  rv.add(cylZ(rx,ry,rz+.02,rz+.045,.012,M.dark));rv.add(R.ax==='y'?seg([rx,ry,rz],[rx,R.y0,rz],.01,M.chrome):seg([rx,ry,rz],[R.x0,ry,rz],.01,M.chrome));
-  info(rv,'Danfoss RLV 15 Rücklaufverschraubung · '+R.n,'Neu · OG · antippen zum Einstellen','Absperrbar und mit Inbusschlüssel drosselbar (Kappe abschrauben). Zweite Möglichkeit zum Abgleich, falls am RA-N nicht genug gedrosselt werden kann.');
+  // Anschlüsse: RA-N oben (weiter aussen), RLV unten; Vorlauf steigt neben dem RLV hoch
+  const inward=R.x0<5?1:-1;const away=R.ax==='y'?[0,-1,0]:[-1,0,0];const vz=R.z1-.055,rz=R.z0+.04;
+  let cx,cy,rx,ry,rxo,ryo;if(R.ax==='y'){cx=(R.x0+R.x1)/2;cy=R.y0-.085;rx=cx;ry=R.y0-.045;rxo=rx+inward*.035;ryo=ry;}else{cx=R.x0-.085;cy=(R.y0+R.y1)/2;rx=R.x0-.045;ry=cy;rxo=rx;ryo=ry+.035;}
+  const va=new THREE.Group();va.add(pipe([[cx,cy,RZ],[cx,cy,vz-.035]],.008,M.vl));const RV=ranValve([cx,cy,vz],away,.085);va.add(RV.g);const head=RV.head;CTL.ring[R.n.split(' ')[0]]=RV.set;
+  info(va,'Danfoss RA-N 15 Thermostatventil · '+R.n,'Neu · OG · antippen zum Einstellen','Eckventil im Vorlauf. Voreinstellung: Thermostatkopf abnehmen, dann den silbernen Ring auf 1–7 oder N drehen – die Zahl bei der roten Markierung oben gilt.');
+  const rv=new THREE.Group();rv.add(pipe([[rxo,ryo,RZ],[rxo,ryo,rz-.033],[rx,ry,rz-.033]],.008,M.rl));rv.add(rlvValve([rx,ry,rz],away,.045).g);
+  info(rv,'Danfoss RLV 15 Rücklaufverschraubung · '+R.n,'Neu · OG · antippen zum Einstellen','Absperrbar und mit dem Inbusschlüssel drosselbar (Kappe ab, Spindel drehen). Zweite Möglichkeit zum Abgleich.');
   info(g,R.n,'Neu · OG','Ventilheizkörper Typ 22 unter dem Fenster, Anschluss Vorlauf oben mit RA-N, Rücklauf unten mit RLV. Leitungen kommen aus dem Boden (Zweirohrsystem ab Steigzone Nebenraum Ost).');
-  const id=R.n.split(' ')[0];CTL.head[id]=head;ctl(g,{type:'hk',id});ctl(va,{type:'ran',id});ctl(rv,{type:'rlv',id});head.userData.ctl={type:'head',id};
-  // Durchflussanzeige im Vorlauf + Soll-Blatt an der Wand
+  const id=R.n.split(' ')[0];CTL.head[id]=head;ctl(g,{type:'hk',id});ctl(va,{type:'ran',id});ctl(rv,{type:'rlv',id});ctl(head,{type:'head',id});
+  // Durchflussanzeige im Vorlauf (nur Istwert)
   {const n=R.ax==='y'?[inward,0,0]:[0,1,0];const fz=RZ+.22;const fd=new THREE.Group();fd.add(box(cx-.022,cy-.022,fz-.035,cx+.022,cy+.022,fz+.035,M.dark));
    const ft=canvasTex(128,128);const fpn=new THREE.Mesh(new THREE.PlaneGeometry(.04,.04),new THREE.MeshBasicMaterial({map:ft.t}));fpn.position.set(cx+n[0]*.0232,cy+n[1]*.0232,fz);fpn.lookAt(fpn.position.clone().add(new THREE.Vector3(...n)));fpn.up.set(0,0,1);fpn.lookAt(fpn.position.clone().add(new THREE.Vector3(...n)));fd.add(fpn);
-   CTL.flow[id]={draw:(l,ok)=>{const c=ft.g;c.fillStyle='#0b0d0e';c.fillRect(0,0,128,128);c.fillStyle=ok?'#7dff9a':'#ffcf5a';c.font='bold 40px monospace';c.textAlign='center';c.fillText(l.toFixed(2).replace('.',','),64,70);c.font='bold 18px Arial';c.fillStyle='#cfd4d8';c.fillText('l/min',64,100);c.fillText('IST',64,26);ft.t.needsUpdate=true;}};
+   CTL.flow[id]={draw:(l,ok)=>{const c=ft.g;c.fillStyle='#0b0d0e';c.fillRect(0,0,128,128);c.fillStyle='#7dff9a';c.font='bold 40px monospace';c.textAlign='center';c.fillText(l.toFixed(2).replace('.',','),64,70);c.font='bold 18px Arial';c.fillStyle='#cfd4d8';c.fillText('l/min',64,100);c.fillText('IST',64,26);ft.t.needsUpdate=true;}};
    reg(info(fd,'Durchflussanzeige '+id,'Neu · OG','Zeigt den Ist-Volumenstrom im Vorlauf des Heizkörpers.'),'heizung');
-   const hk=SIM.HK.find(h=>h.id===id);const sh=new THREE.Mesh(new THREE.PlaneGeometry(.16,.13),new THREE.MeshBasicMaterial({map:textTex([hk.name,'Soll: '+(hk.lh/60).toFixed(2).replace('.',',')+' l/min','       ('+hk.lh.toFixed(1).replace('.',',')+' l/h)','RA-N 15 · RLV 15'],400,330,id)}));
-   let sp;if(R.ax==='y'){const wx=inward>0?3.905:9.095;sp=[wx,R.y0-.32,3.55];sh.position.set(...sp);sh.rotation.set(Math.PI/2,inward>0?Math.PI/2:-Math.PI/2,0);}else{sp=[5.35,.405,3.3];sh.position.set(...sp);sh.rotation.set(Math.PI/2,Math.PI,0);}
-   reg(info(sh,'Soll-Blatt '+id,'OG','Soll-Volumenstrom dieses Heizkörpers.'),'heizung');}
+}
   reg(g,'heizung');reg(va,'heizung');reg(rv,'heizung');
   label(R.n.split(' ')[0],[(R.x0+R.x1)/2,(R.y0+R.y1)/2,R.z1+.12],'h');
   // floor pipes from risers (hidden in screed)
-  const v=pipe([[8.92,7.68,2.75],[8.80,7.68,2.75],[8.80,cy,2.75],[cx,cy,2.75]],.009,M.vl),r=pipe([[9.00,7.68,2.73],[8.70,7.68,2.73],[8.70,ry,2.73],[rx,ry,2.73]],.009,M.rl);
+  const vP=[[8.92,7.68],[8.80,7.68],[8.80,cy],[cx,cy]],rP=[[9.00,7.68],[8.70,7.68],[8.70,ryo],[rxo,ryo]];const v=pipe(vP.map(q=>[q[0],q[1],2.75]),.009,M.vl),r=pipe(rP.map(q=>[q[0],q[1],2.73]),.009,M.rl);
+  for(const [P_,col] of [[vP,0xd7261e],[rP,0x2363c9]]){const geo=new THREE.BufferGeometry().setFromPoints(P_.map(q=>new THREE.Vector3(q[0],q[1],2.806)));const ln=new THREE.Line(geo,new THREE.LineDashedMaterial({color:col,dashSize:.10,gapSize:.06}));ln.computeLineDistances();reg(ln,'heizung');}
   reg(info(v,'Vorlauf im Bodenaufbau → '+R.n,'Neu · OG (verdeckt)','Liegt im Unterlagsboden, sichtbar nur mit «Verdeckt».'),'verdeckt');reg(info(r,'Rücklauf im Bodenaufbau → '+R.n,'Neu · OG (verdeckt)','Liegt im Unterlagsboden, sichtbar nur mit «Verdeckt».'),'verdeckt');
  });
  // Bad: Handtuchradiator
  const ht=new THREE.Group();ht.add(box(6.60,7.70,2.95,6.62,7.73,4.15,M.hk));ht.add(box(7.08,7.70,2.95,7.10,7.73,4.15,M.hk));for(let z=3.0;z<4.15;z+=.07)ht.add(box(6.62,7.705,z,7.08,7.725,z+.018,M.hk));
  ht.add(pipe([[6.61,7.70,2.75],[6.61,7.70,2.96]],.008,M.vl));ht.add(pipe([[7.09,7.70,2.75],[7.09,7.70,2.96]],.008,M.rl));
- CTL.flow.HK7=null;{const hk=SIM.HK.find(h=>h.id==='HK7');const sh=new THREE.Mesh(new THREE.PlaneGeometry(.16,.13),new THREE.MeshBasicMaterial({map:textTex([hk.name,'Soll: '+(hk.lh/60).toFixed(2).replace('.',',')+' l/min','       ('+hk.lh.toFixed(1).replace('.',',')+' l/h)','RA-N 15 · RLV 15'],400,330,'HK7')}));sh.position.set(6.3,7.755,3.6);sh.rotation.set(Math.PI/2,0,0);reg(sh,'heizung');}
+ CTL.flow.HK7=null;CTL.ring.HK7=()=>{};
  info(ht,'HK7 Bad: Handtuchradiator','Neu · OG Bad · antippen zum Einstellen','Mit RA-N (Eckform) und RLV wie die anderen Heizkörper.');ctl(ht,{type:'hk',id:'HK7'});reg(ht,'heizung');label('HK7',[6.85,7.6,4.25],'h');
 }
 // ===================== Lüftung: korrigiert =====================
@@ -799,8 +841,8 @@ function showInfo(i){const box=document.getElementById('info');if(!i){box.classL
 document.getElementById('ix').onclick=()=>showInfo(null);
 
 // ===================== SIMULATION UI =====================
-const KEY={fbh:{mode:'CP1',stad:1.6,tm:{K1:.41,K2:.41,K3:.53,K4:.40,K5:.57,K6:.35,K7:.34}},
- hk:{mode:'PP1',stad:0.5,ran:{HK1:2,HK2:2.5,HK3:1,HK4:2,HK5:2,HK6:1,HK7:1.5},rlv:{HK1:4.5,HK2:4.5,HK3:4.5,HK4:4.5,HK5:4.5,HK6:4.5,HK7:.15}}};
+const KEY={fbh:{mode:'CP2',stad:1.6,tm:{K1:.27,K2:.27,K3:.34,K4:.26,K5:.36,K6:.23,K7:.23}},
+ hk:{mode:'PP2',stad:1.2,ran:{HK1:3,HK2:4,HK3:1,HK4:3,HK5:3,HK6:1.5,HK7:2},rlv:{HK1:4.5,HK2:4.5,HK3:1,HK4:.4,HK5:4.5,HK6:4.5,HK7:.25}}};
 let R=SIM.solveAll(),cur=null,tabKey='hk',tsc=false,snd=false;
 const fmt=(v,d=1)=>v.toFixed(d).replace('.',',');
 const ranTxt=s=>s>=8?'N':(s%1?s.toFixed(1).replace('.',','):String(s));
@@ -811,21 +853,36 @@ let AC=null,osc,gn,lfo;
 function audioInit(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();osc=AC.createOscillator();osc.type='sine';osc.frequency.value=3300;gn=AC.createGain();gn.gain.value=0;
  lfo=AC.createOscillator();lfo.frequency.value=7;const lg=AC.createGain();lg.gain.value=120;lfo.connect(lg).connect(osc.frequency);osc.connect(gn).connect(AC.destination);osc.start();lfo.start();}catch(e){AC=null;}}
 function update(skipCtl){R=SIM.solveAll();const S=SIM.S();
- CTL.pump.fbh&&CTL.pump.fbh.draw(S.fbh.mode,watt(R.fbh,22));CTL.pump.hk&&CTL.pump.hk.draw(S.hk.mode,watt(R.hk,34));
+ CTL.pump.fbh&&CTL.pump.fbh.draw(S.fbh.mode,watt(R.fbh,22));CTL.pump.hk&&CTL.pump.hk.draw(S.hk.mode,watt(R.hk,22));
  CTL.stad.fbh&&CTL.stad.fbh.draw(S.fbh.stad);CTL.stad.hk&&CTL.stad.hk.draw(S.hk.stad);
  R.fbh.items.forEach(i=>{const f=CTL.float[i.id];if(f)f.position.z=0.789+0.0152*Math.min(5,i.ist/60);const h=CTL.hand[i.id];if(h)h.material.color.set(S.fbh.hand[i.id]?0x2a5bc4:0x777777);});
  R.hk.items.forEach(i=>{const fl=CTL.flow[i.id];if(fl)fl.draw(i.ist/60,Math.abs(i.dev)<=.1);});
- R.hk.items.forEach(i=>{const h=CTL.head[i.id];if(h)h.material.color.set(S.hk.thermo[i.id]?(i.noise?0xffb3a8:0xffffff):0x8a8f94);});
+ R.hk.items.forEach(i=>{const h=CTL.head[i.id];if(HEADON[i.id]===undefined)HEADON[i.id]=true;if(h){h.visible=HEADON[i.id];const hb=h.getObjectByName('headBody');if(hb)hb.material.color.set(S.hk.thermo[i.id]?(i.noise?0xffb3a8:0xffffff):0x8a8f94);}const rg=CTL.ring[i.id];if(rg)rg(S.hk.ran[i.id]);});
  const noise=R.hk.items.some(i=>i.noise);if(AC&&gn)gn.gain.setTargetAtTime(noise&&snd?0.035:0,AC.currentTime,.08);
  if(cur&&!skipCtl)renderCtl();if(document.getElementById('tab').classList.contains('on'))renderTab();}
 // --- Bedienfeld am Bauteil ---
 function pumpPress(key,b){SIM.set(S=>{const m=S[key].mode;const fam=m.startsWith('PP')?'PP':m.startsWith('CP')?'CP':'FIX';let st=fam==='FIX'?['I','II','III'].indexOf(m)+1:+m[2];let f=fam;
  if(b==='UP')st=Math.min(3,st+1);else if(b==='DN')st=Math.max(1,st-1);else f=b;S[key].mode=f==='FIX'?['I','II','III'][st-1]:f+st;});update();}
-function tasks(){const S=SIM.S(),gh=SIM.groups.hk,gf=SIM.groups.fbh;const allHK=R.hk.items.every(i=>i.open&&Math.abs(i.dev)<=.1),allF=R.fbh.items.every(i=>i.open&&Math.abs(i.dev)<=.1);
- return [['Pumpe Heizkörper: Proportionaldruck, kleinste Stufe',S.hk.mode==='PP1'],['Pumpe Fussbodenheizung: Konstantdruck, kleinste Stufe',S.fbh.mode==='CP1'],
-  ['STAD Heizkörper: Gruppe auf Soll (±10 %)',Math.abs(R.hk.Q/gh.Qd-1)<=.1],['STAD FBH: Gruppe auf Soll (±10 %)',Math.abs(R.fbh.Q/gf.Qd-1)<=.1],
-  ['Alle Heizkörper abgeglichen (±10 %)',allHK],['Alle FBH-Kreise abgeglichen (±10 %)',allF],['Kein Strömungsgeräusch',!R.hk.items.some(i=>i.noise)]];}
-const AUFTRAG='Bauherr: «Im OG werden einzelne Zimmer nicht warm, andere überhitzen, und im EG ist der Boden ungleichmässig warm.» Führe den hydraulischen Abgleich durch.';
+// sparsamste Pumpeneinstellung bei den aktuellen Ventilstellungen, bei der noch alles im Soll ist
+function bestPump(key){// sparsamste Einstellung: im Auslegungsfall abgeglichen UND im Teillastfall in Ordnung
+ // HK: 4 Thermostatköpfe zu -> kein Pfeifen; Kriterium = mittlere Leistung Voll-/Teillast
+ // FBH: 5 Kreise zu -> übrige Kreise nicht unterversorgt (> -8 %); Kriterium = Leistung Volllast
+ const S=SIM.S(),save=JSON.stringify(S[key]);let best=null;
+ for(const m of SIM.MODES){SIM.set(T=>{Object.assign(T[key],JSON.parse(save));T[key].mode=m;if(key==='hk')T.hk.thermo=Object.fromEntries(SIM.HK.map(h=>[h.id,true]));else T.fbh.hand=Object.fromEntries(SIM.FBH.map(f=>[f.id,true]));});
+  let r=SIM.solveAll()[key];if(!r.items.every(i=>Math.abs(i.dev)<=.1))continue;const wd=watt(r,22);
+  SIM.set(T=>{if(key==='hk')['HK1','HK2','HK4','HK5'].forEach(k=>T.hk.thermo[k]=false);else ['K1','K3','K4','K5','K6'].forEach(k=>T.fbh.hand[k]=false);});
+  r=SIM.solveAll()[key];let sc;if(key==='hk'){if(r.items.some(i=>i.noise))continue;sc=(wd+watt(r,22))/2;}else{if(r.items.filter(i=>i.open).some(i=>i.dev<-.08))continue;sc=wd;}
+  if(!best||sc<best.sc-.05)best={m,sc};}
+ SIM.set(T=>{Object.assign(T[key],JSON.parse(save));});return best;}
+let _tc=null,_tk='';
+function tasks(){const S=SIM.S(),gh=SIM.groups.hk,gf=SIM.groups.fbh;const k=JSON.stringify(S);if(_tc&&_tk===k)return _tc;
+ const allHK=R.hk.items.every(i=>i.open&&Math.abs(i.dev)<=.1),allF=R.fbh.items.every(i=>i.open&&Math.abs(i.dev)<=.1);
+ const bh=allHK?bestPump('hk'):null,bf=allF?bestPump('fbh'):null;
+ _tc=[['STAD Heizkörper: Gruppen-Volumenstrom eingestellt (±10 %)',Math.abs(R.hk.Q/gh.Qd-1)<=.1],['STAD FBH: Gruppen-Volumenstrom eingestellt (±10 %)',Math.abs(R.fbh.Q/gf.Qd-1)<=.1],
+  ['Alle Heizkörper abgeglichen (±10 %)',allHK],['Alle FBH-Kreise abgeglichen (±10 %)',allF],
+  ['Pumpe Heizkörper: sparsamste Einstellung, die auch bei zugedrehten Thermostaten funktioniert',!!(bh&&S.hk.mode===bh.m)],['Pumpe FBH: sparsamste Einstellung, die auch bei geschlossenen Kreisen funktioniert',!!(bf&&S.fbh.mode===bf.m)],
+  ['Kein Strömungsgeräusch',!R.hk.items.some(i=>i.noise)]];_tk=k;R=SIM.solveAll();return _tc;}
+const AUFTRAG='Bauherr: «Im OG werden einzelne Zimmer nicht warm, andere überhitzen, im EG ist der Boden ungleichmässig warm – und die Stromrechnung ist hoch.» Gleiche beide Gruppen hydraulisch ab und finde für jede Pumpe die Einstellung, bei der alles im Soll ist und sie am wenigsten Strom braucht.';
 function openCtl(c){if(c.type==='tm'||c.type==='hand')c={type:'fbh'};if(c.type==='pbtn')c={type:'pump',key:c.key};if(['ran','rlv','head'].includes(c.type))c={type:'hk',id:c.id};cur=c;document.getElementById('info').classList.remove('on');document.getElementById('ctl').classList.add('on');renderCtl();}
 document.getElementById('cx').onclick=()=>{cur=null;document.getElementById('ctl').classList.remove('on');};
 function renderCtl(){const S=SIM.S(),b=document.getElementById('cb');let h='';
@@ -833,34 +890,35 @@ function renderCtl(){const S=SIM.S(),b=document.getElementById('cb');let h='';
   const m0=S[cur.key].mode,fam=m0.startsWith('PP')?'PP':m0.startsWith('CP')?'CP':'FIX';
   h=`<h2>Grundfos ${g.pump}</h2><p class="sub">${g.name} · Werkzeug: Hand · Anzeige: <b>${m0}</b></p><div class="grid">`+
    [['PP','PP'],['CP','CP'],['FIX','I–III']].map(([b,t])=>`<button data-pb="${b}" aria-pressed="${fam===b}">${t}</button>`).join('')+`</div><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-pb="DN">▼ Stufe</button><button data-pb="UP">▲ Stufe</button></div>
-   <div class="kv"><span>Förderstrom</span><span>${fmt(r.Q,0)} l/h</span><span>Förderhöhe</span><span>${fmt(r.Hm,2)} m (${fmt(r.H/1000)} kPa)</span><span>Leistung</span><span>${fmt(watt(r,cur.key==='hk'?34:22),0)} W</span><span>Soll Gruppe</span><span>${fmt(g.Qd,0)} l/h</span></div>`;}
+   <div class="kv"><span>Förderstrom</span><span>${fmt(r.Q,0)} l/h</span><span>Förderhöhe</span><span>${fmt(r.Hm,2)} m (${fmt(r.H/1000)} kPa)</span><span>Leistung</span><span>${fmt(watt(r,22),0)} W</span></div>`;}
  else if(cur.type==='stad'){const g=SIM.groups[cur.key],r=R[cur.key],t=S[cur.key].stad;
   h=`<h2>IMI STAD DN 20</h2><p class="sub">${g.name} · Werkzeug: Hand (Handrad) + TA-SCOPE</p>
   <div class="st"><button data-d="-0.5">−0,5</button><button data-d="-0.1">−0,1</button><span class="big">${fmt(t)}</span><button data-d="0.1">+0,1</button><button data-d="0.5">+0,5</button></div>
   <p class="sub">Umdrehungen (0 = zu, 4 = ganz offen)</p>
-  <button id="tsb" aria-pressed="${tsc}">TA-SCOPE ${tsc?'angeschlossen':'anschliessen'}</button>`+
-  (tsc?`<div class="kv"><span>Ventil</span><span>STAD 20 · ${fmt(t)} U</span><span>kv</span><span>${fmt(r.stadKv,2)} m³/h</span><span>Δp gemessen</span><span>${fmt(r.stadDp/1000,2)} kPa</span><span>Durchfluss</span><span><b>${fmt(r.Q,0)} l/h</b></span><span>Soll</span><span>${fmt(g.Qd,0)} l/h</span><span>Abweichung</span><span>${fmt((r.Q/g.Qd-1)*100,0)} %</span></div>`+
+  <button id="tsb" aria-pressed="${tscKey===cur.key}">TA-SCOPE ${tscKey===cur.key?'abhängen':'anschliessen'}</button>`+
+  (tscKey===cur.key?`<div class="kv"><span>Ventil</span><span>STAD 20 · ${fmt(t)} U</span><span>kv</span><span>${fmt(r.stadKv,2)} m³/h</span><span>Δp gemessen</span><span>${fmt(r.stadDp/1000,2)} kPa</span><span>Durchfluss</span><span><b>${fmt(r.Q,0)} l/h</b></span></div>`+
    (r.stadDp<3000?'<div class="warn">Δp unter 3 kPa: Messung ungenau – STAD weiter schliessen.</div>':''):'<p class="sub">Ohne Messgerät sieht man nur die Handrad-Stellung.</p>');}
  else if(cur.type==='hk'){const hk=SIM.HK.find(x=>x.id===cur.id),i=R.hk.items.find(x=>x.id===cur.id),s=S.hk;
   const sets=[1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,8];
-  h=`<h2>${hk.id} · ${hk.name}</h2><p class="sub">Soll ${fmt(hk.lh)} l/h · ${hk.W} W</p>
+  h=`<h2>${hk.id} · ${hk.name}</h2><p class="sub">Danfoss RA-N 15 + RLV 15</p>
   <b style="font-size:13px">${hk.valve} Voreinstellung</b> <span class="sub">(Hand)</span><div class="grid" style="grid-template-columns:repeat(7,minmax(0,1fr))">`+
    sets.map(v=>`<button data-r="${v}" aria-pressed="${s.ran[hk.id]===v}">${ranTxt(v)}</button>`).join('')+`</div>
-  <div class="st"><button id="thb" aria-pressed="${!s.thermo[hk.id]}">Thermostatkopf ${s.thermo[hk.id]?'zudrehen':'öffnen'}</button></div>
+  <div class="st"><button id="hdb" aria-pressed="${!HEADON[hk.id]}">Kopf ${HEADON[hk.id]?'abnehmen':'aufsetzen'}</button>${HEADON[hk.id]?`<button id="thb" aria-pressed="${!s.thermo[hk.id]}">Kopf ${s.thermo[hk.id]?'zudrehen':'öffnen'}</button>`:''}</div>${HEADON[hk.id]?'<p class="sub">Zum Voreinstellen zuerst den Thermostatkopf abnehmen.</p>':''}
   <b style="font-size:13px">RLV 15 Rücklaufverschraubung</b> <span class="sub">(Inbusschlüssel)</span>
   <div class="st"><button data-l="-0.25">−¼</button><button data-l="-0.05">−</button><span class="big">${fmt(s.rlv[hk.id],2)}</span><button data-l="0.05">+</button><button data-l="0.25">+¼</button></div>
   <p class="sub">Umdrehungen offen (4,5 = ganz offen)</p>
-  <div class="kv"><span>Durchfluss</span><span>${fmt(i.ist)} l/h ${st(i)}</span><span>Abweichung</span><span>${fmt(i.dev*100,0)} %</span><span>Δp am RA-N</span><span>${fmt(i.dpRan/1000)} kPa</span></div>`+
+  <div class="kv"><span>Durchfluss (Anzeige)</span><span>${fmt(i.ist/60,2)} l/min</span></div><p class="sub">Sollwert im OG-Plan nachschlagen.</p>`+
   (i.noise?'<div class="warn">🔊 Strömungsgeräusch: Δp am Ventil über 20 kPa!</div>':'');}
  else if(cur.type==='fbh'){const s=S.fbh;
-  h=`<h2>FBH-Verteiler EG</h2><p class="sub">TopMeter von Hand drehen, bis der Durchfluss stimmt · Handrad = Kreis auf/zu</p><table class="t"><tr><th>Kreis</th><th class="n">Ist</th><th class="n">Soll</th><th></th><th>Hand</th></tr>`+
-  R.fbh.items.map(i=>`<tr><td>${i.id} <span class="sub">${i.name}</span><input type="range" min="0" max="100" value="${Math.round(s.tm[i.id]*100)}" data-t="${i.id}" aria-label="TopMeter ${i.id}"></td><td class="n" id="ist-${i.id}">${fmt(i.ist/60,2)}</td><td class="n">${fmt(i.soll/60,2)}</td><td id="stt-${i.id}">${st(i)}</td><td><button data-h="${i.id}" aria-pressed="${!s.hand[i.id]}" style="height:32px">${s.hand[i.id]?'auf':'zu'}</button></td></tr>`).join('')+`</table><p class="sub">l/min · TopMeter-Anzeige 0,5–5 l/min</p>`;}
+  h=`<h2>FBH-Verteiler EG</h2><p class="sub">TopMeter von Hand drehen, bis der Durchfluss stimmt · Handrad = Kreis auf/zu</p><table class="t"><tr><th>Kreis</th><th class="n">TopMeter</th><th>Hand</th></tr>`+
+  R.fbh.items.map(i=>`<tr><td>${i.id} <span class="sub">${i.name}</span><input type="range" min="0" max="100" value="${Math.round(s.tm[i.id]*100)}" data-t="${i.id}" aria-label="TopMeter ${i.id}"></td><td class="n" id="ist-${i.id}">${fmt(i.ist/60,2)}</td><td><button data-h="${i.id}" aria-pressed="${!s.hand[i.id]}" style="height:32px">${s.hand[i.id]?'auf':'zu'}</button></td></tr>`).join('')+`</table><p class="sub">l/min · Sollwerte im EG-Plan nachschlagen.</p>`;}
  b.innerHTML=h;
  b.querySelectorAll('[data-pb]').forEach(e=>e.onclick=()=>pumpPress(cur.key,e.dataset.pb));
  b.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{SIM.set(S=>S[cur.key].stad=Math.round(Math.min(4,Math.max(0,S[cur.key].stad+ +e.dataset.d))*10)/10);update();});
- const t=b.querySelector('#tsb');if(t)t.onclick=()=>{tsc=!tsc;renderCtl();};
- b.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.hk.ran[cur.id]=+e.dataset.r);update();});
+ const t=b.querySelector('#tsb');if(t)t.onclick=()=>{tscKey=tscKey===cur.key?null:cur.key;tsc=!!tscKey;renderCtl();};
+ b.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{if(HEADON[cur.id]&&cur.id!=='HK7')return;SIM.set(S=>S.hk.ran[cur.id]=+e.dataset.r);update();});
  const th=b.querySelector('#thb');if(th)th.onclick=()=>{SIM.set(S=>S.hk.thermo[cur.id]=!S.hk.thermo[cur.id]);update();};
+ const hd=b.querySelector('#hdb');if(hd)hd.onclick=()=>{HEADON[cur.id]=!HEADON[cur.id];if(!HEADON[cur.id])SIM.set(S=>S.hk.thermo[cur.id]=true);update();};
  b.querySelectorAll('[data-l]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.hk.rlv[cur.id]=Math.round(Math.min(4.5,Math.max(0,S.hk.rlv[cur.id]+ +e.dataset.l))*100)/100);update();});
  b.querySelectorAll('[data-t]').forEach(e=>e.oninput=()=>{SIM.set(S=>S.fbh.tm[e.dataset.t]=e.value/100);update(true);R.fbh.items.forEach(i=>{const a=document.getElementById('ist-'+i.id),c=document.getElementById('stt-'+i.id);if(a)a.textContent=fmt(i.ist/60,2);if(c)c.innerHTML=st(i);});});
  b.querySelectorAll('[data-h]').forEach(e=>e.onclick=()=>{SIM.set(S=>S.fbh.hand[e.dataset.h]=!S.fbh.hand[e.dataset.h]);update();});}
@@ -931,7 +989,7 @@ function drawPlanOG(c,X,Y,W,H){const {s,P}=planXY(X,Y,W,H,3.7,9.3,.2,11.8);
  c.fillStyle='#e9e6df';c.fillRect(...rectP(c,P,3.9,.4,9.1,11.6));c.fillStyle='#b9b4aa';c.fillRect(...rectP(c,P,4.91,4.75,8.13,5.66));
  c.strokeStyle='#111';c.lineWidth=4;c.strokeRect(...rectP(c,P,3.9,.4,9.1,11.6));c.lineWidth=2;
  for(const r of [[3.9,.4,9.1,4.6],[5.02,5.86,7.98,7.76],[8.1,5.86,9.1,7.76],[3.9,5.66,4.9,7.89],[3.9,7.89,9.1,11.6]])c.strokeRect(...rectP(c,P,...r));
- const HKP={HK1:[5.69,.25,6.29,.4],HK2:[8.94,1.6,9.1,3.2],HK3:[8.94,6.3,9.1,7.5],HK4:[8.94,8.8,9.1,10.4],HK5:[3.9,8.74,4.06,10.34],HK6:[3.9,6.2,4.06,7.4],HK7:[6.6,7.6,7.1,7.76]};
+ const HKP={HK1:[5.80,.25,6.30,.4],HK2:[8.94,1.6,9.1,3.2],HK3:[8.94,6.3,9.1,7.5],HK4:[8.94,8.8,9.1,10.4],HK5:[3.9,8.74,4.06,10.34],HK6:[3.9,6.2,4.06,7.4],HK7:[6.6,7.6,7.1,7.76]};
  c.font='bold 22px Arial';c.textAlign='center';
  for(const [id,r] of Object.entries(HKP)){c.fillStyle='#e0352b';c.fillRect(...rectP(c,P,...r));const [cx,cy]=P((r[0]+r[2])/2,(r[1]+r[3])/2);c.fillStyle='#111';
   const dx=r[0]>8?-34:r[0]<4.1?36:0,dy=id==='HK1'?-22:id==='HK7'?26:0;c.fillText(id,cx+dx,cy+dy+8);}c.textAlign='left';}
@@ -942,8 +1000,8 @@ function drawSchema(c,X,Y,W,H){const S=SIM.groups;c.lineWidth=5;
  line([[X+160,Y+275],[X+230,Y+275]],'#d7261e');line([[X+160,Y+315],[X+230,Y+315]],'#2363c9');
  line([[X+360,Y+250],[X+420,Y+250],[X+420,Y+90],[X+500,Y+90]],'#d7261e');line([[X+360,Y+340],[X+440,Y+340],[X+440,Y+120],[X+500,Y+120]],'#2363c9');
  line([[X+420,Y+250],[X+420,Y+420],[X+500,Y+420]],'#d7261e');line([[X+440,Y+340],[X+440,Y+450],[X+500,Y+450]],'#2363c9');
- box(X+500,Y+40,W-510,170,'Gruppe 1 · FBH (Mischer)\nALPHA2 25-40 → CP1\nSTAD DN 20: '+fmt(S.fbh.Qd,0)+' l/h\n= '+fmtC(S.fbh.Qd/60)+' l/min','#2f4f3a');
- box(X+500,Y+370,W-510,170,'Gruppe 2 · Heizkörper\nALPHA2 25-60 → PP1\nSTAD DN 20: '+fmt(S.hk.Qd,0)+' l/h\n= '+fmtC(S.hk.Qd/60)+' l/min','#4f2f2f');
+ box(X+500,Y+40,W-510,170,'Gruppe 1 · FBH (Mischer)\nGrundfos ALPHA2 25-40\nSTAD DN 20: '+fmt(S.fbh.Qd,0)+' l/h\n= '+fmtC(S.fbh.Qd/60)+' l/min','#2f4f3a');
+ box(X+500,Y+370,W-510,170,'Gruppe 2 · Heizkörper\nGrundfos ALPHA2 25-40\nSTAD DN 20: '+fmt(S.hk.Qd,0)+' l/h\n= '+fmtC(S.hk.Qd/60)+' l/min','#4f2f2f');
  c.fillStyle='#a9b4bf';c.font='22px Arial';c.fillText('Gruppe 1 → FBH-Verteiler EG (7 Kreise)',X+500,Y+240);c.fillText('Gruppe 2 → HK1–HK7 im OG',X+500,Y+570);
  c.fillText('STAD im Rücklauf, im Pumpenkreis. Mit TA-SCOPE messen.',X+10,Y+640);}
 function drawMenu(){const c=menu.t.g;bg(c,1024,1024);menuBtns=[];
@@ -956,13 +1014,15 @@ function drawMenu(){const c=menu.t.g;bg(c,1024,1024);menuBtns=[];
   c.fillStyle='#f4f2ec';c.beginPath();c.roundRect(20,190,984,814,14);c.fill();c.fillStyle='#111';
   if(planTab==='eg'){drawPlanEG(c,36,206,470,780);c.font='bold 26px Arial';c.fillText('Fussbodenheizung EG',530,240);c.font='22px Arial';c.fillStyle='#555';c.fillText('Kreis · Raum · Rohrlänge · Soll',530,272);
    SIM.FBH.forEach((f,i)=>{const y=318+i*96;c.fillStyle=ZC[i];c.fillRect(530,y-26,22,70);c.fillStyle='#111';c.font='bold 26px Arial';c.fillText(f.id+'  '+f.name,564,y);c.font='24px Arial';c.fillText('ca. '+Math.round(f.L)+' m Metaplex 16',564,y+32);c.font='bold 26px Arial';c.fillText(fmtC(f.lh/60)+' l/min',830,y+32);});}
-  if(planTab==='og'){drawPlanOG(c,36,206,300,780);c.font='bold 26px Arial';c.fillText('Heizkörper OG · 50/40 °C',370,240);c.font='22px Arial';c.fillStyle='#555';c.fillText('HK · Raum · Soll · Voreinstellung',370,272);
+  if(planTab==='og'){drawPlanOG(c,36,206,300,780);c.font='bold 26px Arial';c.fillText('Heizkörper OG · 50/40 °C',370,240);c.font='22px Arial';c.fillStyle='#555';c.fillText('HK · Raum · Soll · Anschlussleitung · Voreinstellung',370,272);
    SIM.HK.forEach((h,i)=>{const y=320+i*96;const r=KEY.hk.ran[h.id],l=KEY.hk.rlv[h.id];c.fillStyle='#111';c.font='bold 26px Arial';c.fillText(h.id+'  '+h.name,370,y);c.font='24px Arial';
-    c.fillText(fmtC(h.lh/60)+' l/min ('+fmt(h.lh,1)+' l/h)',370,y+32);c.font='bold 26px Arial';c.fillText('RA-N '+ranTxt(r)+(l<4.5?' · RLV '+fmt(l,2):''),720,y+32);});}
+    c.fillText(fmtC(h.lh/60)+' l/min · Leitung '+fmt((h.L-1.2)/2,0)+' m',370,y+32);c.font='bold 26px Arial';c.fillText('RA-N '+ranTxt(r)+(l<4.5?' · RLV '+fmt(l,2):''),720,y+32);});}
   if(planTab==='sch'){drawSchema(c,36,206,960,780);}}
  if(menuTab==='goto'){const grp=[['Keller',[0,1,2]],['Aussen',[3]],['EG',[4,5]],['OG',[6,7,8,9,10,11,12]]];let y=128;
   for(const [t,ids] of grp){c.fillStyle='#a9b4bf';c.font='bold 28px Arial';c.fillText(t,32,y+28);y+=40;ids.forEach((id,k)=>btn(20+(k%4)*248,y+Math.floor(k/4)*104,236,92,GOTO[id][0],id===gIdx,()=>goTo(id),28));y+=Math.ceil(ids.length/4)*104+16;}}
+ if(menuHover>=0&&menuBtns[menuHover]){const b=menuBtns[menuHover];c.strokeStyle='#7ddc8a';c.lineWidth=8;c.beginPath();c.roundRect(b.x-4,b.y-4,b.w+8,b.h+8,16);c.stroke();}
  menu.t.t.needsUpdate=true;}
+let menuHover=-1;function menuHoverAt(uv){const x=uv.x*1024,y=(1-uv.y)*1024;const i=menuBtns.findIndex(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);if(i!==menuHover){menuHover=i;drawMenu();}}
 function menuHit(uv){const x=uv.x*1024,y=(1-uv.y)*1024;const b=menuBtns.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);if(b){b.act();drawMenu();return true;}return false;}
 // Handy (in der Tasche): Kennlinien · HK · FBH
 const phoneT=canvasTex(540,960);let phonePage=0;
@@ -978,10 +1038,10 @@ function miniChart(c,key,X,Y,W,H){const S=SIM.S(),r=R[key],g=SIM.groups[key];con
 function drawPhone(){const c=phoneT.g;c.fillStyle='#0b0f13';c.fillRect(0,0,540,960);const tabs=['Kennlinien','Heizkörper','FBH'];
  tabs.forEach((t,i)=>{c.fillStyle=i===phonePage?'#f2b632':'#2c333b';c.beginPath();c.roundRect(10+i*176,14,168,56,12);c.fill();c.fillStyle=i===phonePage?'#111':'#eef2f5';c.font='bold 24px Arial';c.textAlign='center';c.fillText(t,94+i*176,50);});c.textAlign='left';
  if(phonePage===0){miniChart(c,'hk',14,130,512,360);miniChart(c,'fbh',14,560,512,360);c.fillStyle='#a9b4bf';c.font='18px Arial';c.fillText('orange: Pumpe · blau gestrichelt: Netzkennlinie · grün: Soll',14,946);}
- else{const key=phonePage===1?'hk':'fbh';const r=R[key];c.fillStyle='#eef2f5';c.font='bold 28px Arial';c.fillText(key==='hk'?'Volumenströme Heizkörper':'Volumenströme FBH',20,118);c.font='20px Arial';c.fillStyle='#a9b4bf';c.fillText('Ist / Soll l/min',20,146);
+ else{const key=phonePage===1?'hk':'fbh';const r=R[key];c.fillStyle='#eef2f5';c.font='bold 28px Arial';c.fillText(key==='hk'?'Volumenströme Heizkörper':'Volumenströme FBH',20,118);c.font='20px Arial';c.fillStyle='#a9b4bf';c.fillText('Istwerte in l/min · Soll im Plan',20,146);
   r.items.forEach((i,k)=>{const y=200+k*104;const ok=Math.abs(i.dev)<=.1;c.fillStyle='#161d24';c.beginPath();c.roundRect(14,y-40,512,92,12);c.fill();
    c.fillStyle='#eef2f5';c.font='bold 28px Arial';c.fillText(i.id,28,y);c.font='22px Arial';c.fillStyle='#a9b4bf';c.fillText(i.name.slice(0,22),110,y);
-   c.font='bold 32px monospace';c.fillStyle=!i.open?'#777':ok?'#7ddc8a':i.dev>0?'#ff8a7a':'#8ab8ff';c.fillText(fmtC(i.ist/60)+' / '+fmtC(i.soll/60),28,y+40);c.font='bold 26px Arial';c.fillText(i.open?(ok?'✓':fmt(i.dev*100,0)+' %'):'zu',420,y+40);});}
+   c.font='bold 32px monospace';c.fillStyle=!i.open?'#777':'#7ddc8a';c.fillText(fmtC(i.ist/60)+' l/min',28,y+40);c.font='bold 26px Arial';c.fillText(i.open?'':'zu',420,y+40);});}
  phoneT.t.needsUpdate=true;}
 // Info-Schild am Bauteil
 const tip=panel(512,170,.30,.10);tip.m.visible=false;scene.add(tip.m);
@@ -989,13 +1049,33 @@ function drawTip(a,b,hint){const c=tip.t.g;bg(c,512,170);c.fillStyle='#f2b632';c
 // ---- Werkzeuge ----
 const toolG=new THREE.Group();
 const inbus=new THREE.Group();inbus.add(seg([0,0,0],[0,0,-.12],.004,M.chrome));inbus.add(seg([0,0,0],[0,.05,0],.004,M.chrome));
-const tsDev=new THREE.Group();tsDev.add(new THREE.Mesh(new THREE.BoxGeometry(.065,.025,.12),mat(0x34383d)));const tsT=canvasTex(256,256);const tsS=new THREE.Mesh(new THREE.PlaneGeometry(.052,.052),new THREE.MeshBasicMaterial({map:tsT.t}));tsS.rotation.x=-Math.PI/2;tsS.position.set(0,.0131,-.02);tsDev.add(tsS);
+const tsT=canvasTex(256,256);
+function tascopeModel(){const g=new THREE.Group();
+ g.add(new THREE.Mesh(new THREE.BoxGeometry(.084,.026,.172),mat(0xece8de,{roughness:.6})));
+ const rim=new THREE.Mesh(new THREE.BoxGeometry(.092,.02,.18),mat(0x8e2b24,{roughness:.6}));rim.position.y=-.005;g.add(rim);
+ const scr=new THREE.Mesh(new THREE.PlaneGeometry(.062,.062),new THREE.MeshBasicMaterial({map:tsT.t}));scr.rotation.x=-Math.PI/2;scr.position.set(0,.0132,-.045);g.add(scr);
+ const kt=canvasTex(128,160);{const c=kt.g;c.fillStyle='#24272b';c.fillRect(0,0,128,160);c.fillStyle='#c8201f';c.beginPath();c.arc(18,24,8,0,7);c.fill();c.strokeStyle='#aab';c.lineWidth=4;c.beginPath();c.arc(64,32,18,0,7);c.stroke();
+  c.fillStyle='#3a3f45';for(let r=0;r<4;r++)for(let k=0;k<3;k++){c.beginPath();c.roundRect(14+k*36,64+r*24,28,18,6);c.fill();}c.fillStyle='#ddd';c.font='12px Arial';c.textAlign='center';'123456789*0#'.split('').forEach((t,i)=>c.fillText(t,28+(i%3)*36,77+Math.floor(i/3)*24));kt.t.needsUpdate=true;}
+ const kp=new THREE.Mesh(new THREE.PlaneGeometry(.064,.08),new THREE.MeshBasicMaterial({map:kt.t}));kp.rotation.x=-Math.PI/2;kp.position.set(0,.0132,.035);g.add(kp);
+ const ports=[[-.015,0xd62b22],[.015,0x2a5bc4]].map(([x,c])=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.014,10),mat(c));p.rotation.x=Math.PI/2;p.position.set(x,0,-.093);g.add(p);return p;});
+ g.userData.ports=ports;return g;}
+const tsDev=tascopeModel();tsDev.rotation.x=.6;tsDev.position.set(0,.03,-.02);
 function drawTsc(){const c=tsT.g;c.fillStyle='#0d1b22';c.fillRect(0,0,256,256);c.fillStyle='#f2b632';c.font='bold 28px Arial';c.fillText('TA-SCOPE',20,40);
- if(tscKey){const r=R[tscKey],g=SIM.groups[tscKey];c.fillStyle='#eef2f5';c.font='22px Arial';c.fillText(tscKey==='hk'?'STAD Heizkörper':'STAD FBH',20,78);c.font='bold 34px Arial';c.fillText(fmt(r.Q,0)+' l/h',20,130);c.font='24px Arial';c.fillText('Δp '+fmt(r.stadDp/1000,1)+' kPa',20,170);c.fillStyle='#a9b4bf';c.fillText('Soll '+fmt(g.Qd,0)+' l/h',20,206);if(r.stadDp<3000){c.fillStyle='#ff8a7a';c.fillText('Δp zu klein!',20,240);}}
+ if(tscKey){const r=R[tscKey],g=SIM.groups[tscKey];c.fillStyle='#eef2f5';c.font='22px Arial';c.fillText(tscKey==='hk'?'STAD Heizkörper':'STAD FBH',20,78);c.font='22px Arial';c.fillText('Δp gemessen: '+fmt(r.stadDp/1000,2)+' kPa',20,108);c.fillText('kv '+fmt(r.stadKv,2)+' ('+fmt(SIM.S()[tscKey].stad)+' U)',20,136);c.font='bold 32px Arial';c.fillText('= '+fmt(r.Q,0)+' l/h',20,178);if(r.stadDp<3000){c.fillStyle='#ff8a7a';c.fillText('Δp zu klein!',20,240);}}
  else{c.fillStyle='#a9b4bf';c.font='24px Arial';c.fillText('An STAD zeigen',20,100);c.fillText('+ Trigger',20,134);}tsT.t.needsUpdate=true;}
 const phoneDev=new THREE.Group();phoneDev.add(new THREE.Mesh(new THREE.BoxGeometry(.074,.008,.135),mat(0x15181b)));{const sc=new THREE.Mesh(new THREE.PlaneGeometry(.068,.121),new THREE.MeshBasicMaterial({map:phoneT.t}));sc.rotation.x=-Math.PI/2;sc.position.y=.0045;phoneDev.add(sc);}phoneDev.rotation.x=.9;phoneDev.position.set(0,.04,-.03);
 toolG.add(inbus,tsDev,phoneDev);
-function showTool(){inbus.visible=tool==='inbus';tsDev.visible=tool==='tascope';phoneDev.visible=tool==='phone';vrDirty=true;}
+function showTool(){if(tool!=='tascope'&&renderer.xr.isPresenting){tscKey=null;tsc=false;}inbus.visible=tool==='inbus';tsDev.visible=tool==='tascope';phoneDev.visible=tool==='phone';vrDirty=true;}
+// ---- Messschläuche TA-SCOPE -> STAD (rot = Vordruck, blau = Nachdruck) ----
+const deskTs=tascopeModel();deskTs.visible=false;scene.add(deskTs);
+const hoses=[0xd62b22,0x2a5bc4].map(c=>{const m=new THREE.Mesh(new THREE.BufferGeometry(),mat(c,{roughness:.5}));m.visible=false;scene.add(m);return m;});
+const _a=new THREE.Vector3(),_b=new THREE.Vector3();
+function updHoses(){const pres=renderer.xr.isPresenting;const dev=pres?tsDev:deskTs;
+ if(!pres){deskTs.visible=!!tscKey;if(tscKey){CTL.nip[tscKey][1].getWorldPosition(_b);deskTs.position.set(_b.x+.22,_b.y-.28,_b.z);deskTs.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0,0,-1),new THREE.Vector3(1,0,0),new THREE.Vector3(0,-1,0)));}}
+ const on=!!tscKey&&dev.visible&&(pres?tool==='tascope':true);
+ hoses.forEach((h,k)=>{h.visible=on;if(!on)return;dev.userData.ports[k].getWorldPosition(_a);CTL.nip[tscKey][k].getWorldPosition(_b);
+  const mid=_a.clone().add(_b).multiplyScalar(.5);mid.y-=.25;const c=new THREE.CatmullRomCurve3([_a.clone(),_a.clone().add(new THREE.Vector3(0,-.06,0)),mid,_b.clone().add(new THREE.Vector3(0,-.05,0)),_b.clone()]);
+  h.geometry.dispose();h.geometry=new THREE.TubeGeometry(c,30,.0045,6);});}
 // ---- Körper: Tasche + Schuhe (folgt dem Kopf) ----
 const body=new THREE.Group();rig.add(body);const BAGHITS=[];
 {const bagM=mat(0x2d2d2d,{roughness:.9}),acc=mat(0xe8762c),boot=mat(0x1c1c1c,{roughness:.55});
@@ -1010,17 +1090,17 @@ const body=new THREE.Group();rig.add(body);const BAGHITS=[];
  const strap=seg([-.2,.1,.05],[.16,.55,0],.012,acc);strap.name='strap';body.add(strap);
  for(const s of [-1,1]){const b=new THREE.Mesh(new THREE.SphereGeometry(.07,16,10),boot);b.scale.set(.8,.55,1.6);b.position.set(s*.1,.04,-.06);body.add(b);
   const cap=new THREE.Mesh(new THREE.SphereGeometry(.05,12,8),mat(0x4a4e53));cap.scale.set(.9,.6,.8);cap.position.set(s*.1,.04,-.15);body.add(cap);}}
-function updBody(){const cp=camera.position;body.position.set(cp.x,0,cp.z);const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');body.rotation.y=e.y;
+function updBody(){const cp=camera.position;body.position.set(cp.x,0,cp.z);const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');body.rotation.y=e.y+Math.PI;
  const bag=body.getObjectByName('bag');bag.position.y=Math.max(.5,cp.y-.75);const st=body.getObjectByName('strap');st.position.y=0;st.scale.set(1,1,1);}
 // ---- Controller ----
 let cmf=null;try{cmf=new XRControllerModelFactory();}catch(e){}
-function tag(txt,pos,anchor){const t=canvasTex(256,64);const c=t.g;c.fillStyle='rgba(22,26,31,.9)';c.beginPath();c.roundRect(0,0,256,64,14);c.fill();c.fillStyle='#f2b632';c.font='bold 30px Arial';c.textAlign='center';c.fillText(txt,128,43);t.t.needsUpdate=true;
- const g=new THREE.Group();const m=new THREE.Mesh(new THREE.PlaneGeometry(.05,.0125),new THREE.MeshBasicMaterial({map:t.t,transparent:true,depthTest:false}));m.renderOrder=11;m.position.set(...pos);g.add(m);
+const TAGM=[];function tag(txt,pos,anchor){const t=canvasTex(256,64);const c=t.g;c.fillStyle='rgba(22,26,31,.9)';c.beginPath();c.roundRect(0,0,256,64,14);c.fill();c.fillStyle='#f2b632';c.font='bold 30px Arial';c.textAlign='center';c.fillText(txt,128,43);t.t.needsUpdate=true;
+ const g=new THREE.Group();const m=new THREE.Mesh(new THREE.PlaneGeometry(.056,.014),new THREE.MeshBasicMaterial({map:t.t,transparent:true,depthTest:false}));m.renderOrder=11;m.position.set(...pos);g.add(m);TAGM.push(m);
  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...anchor),new THREE.Vector3(...pos)]),new THREE.LineBasicMaterial({color:0xf2b632})));g.userData.tag=true;return g;}
 const TAGS={right:[['Drücken',[.0,-.045,-.07],[0,-.015,-.05]],['Greifen ⟲',[.06,-.04,.0],[.02,-.02,0]],['Einstellen / Drehen',[.0,.06,-.02],[-.005,.015,-.01]],['A Werkzeug ▶',[.065,.03,.01],[.005,.012,.0]],['B Beschriftung',[.065,.05,-.03],[.01,.012,-.015]]],
  left:[['Gehen',[.0,.06,-.02],[.005,.015,-.01]],['X Gehe zu ▶',[-.065,.03,.01],[-.005,.012,0]],['Y Menü',[-.065,.05,-.03],[-.01,.012,-.015]]]};
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);const g=renderer.xr.getControllerGrip(i);
- const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xf2b632}));ln.scale.z=3;c.add(ln);c.userData.line=ln;
+ const lg=new THREE.CylinderGeometry(.0018,.0018,1,6,1,true);lg.rotateX(Math.PI/2);lg.translate(0,0,-.5);const ln=new THREE.Mesh(lg,new THREE.MeshBasicMaterial({color:0xf2b632,depthTest:false,transparent:true,opacity:.9}));ln.renderOrder=20;ln.scale.z=3;c.add(ln);c.userData.line=ln;
  c.addEventListener('connected',e=>{const h=e.data.handedness;c.userData.src=e.data;c.userData.hand=h;g.userData.hand=h;
   for(const [t,p,a] of TAGS[h]||[]){const tg=tag(t,p,a);g.add(tg);}
   if(h==='left'){g.add(menu.m);menu.m.position.set(.0,.07,-.19);menu.m.rotation.set(-.75,0,0);ln.visible=false;}
@@ -1030,6 +1110,7 @@ const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);const g=renderer.
  if(cmf)g.add(cmf.createControllerModel(g));else{const gl=new THREE.Mesh(new THREE.SphereGeometry(.045,16,12),mat(0x6b6f73));gl.scale.set(.8,.6,1.2);g.add(gl);}
  rig.add(c);rig.add(g);c.userData.grip=g;return c;});
 const right=()=>ctrls.find(c=>c.userData.hand==='right');
+const cursor=new THREE.Mesh(new THREE.SphereGeometry(.011,14,10),new THREE.MeshBasicMaterial({color:0x7ddc8a,depthTest:false}));cursor.renderOrder=21;cursor.visible=false;scene.add(cursor);
 function haptic(c,s=.4,d=40){const gp=c.userData.src&&c.userData.src.gamepad;if(gp&&gp.hapticActuators&&gp.hapticActuators[0])gp.hapticActuators[0].pulse(s,d);}
 function wrongTool(t){const need=NEED[t.type];if(t.type==='stad'&&tool==='tascope')return null;return need&&need!==tool?TOOLS[need]:null;}
 function trigger(c){const h=c.userData.hit;if(tool==='phone'&&(!h||!h.object.userData.menu)&&!(h&&h.object.userData.ctl&&h.object.userData.ctl.type==='tool')){phonePage=(phonePage+1)%3;drawPhone();haptic(c,.2,20);return;}if(!h)return;
@@ -1039,7 +1120,8 @@ function trigger(c){const h=c.userData.hit;if(tool==='phone'&&(!h||!h.object.use
  if(t.type==='stad'&&tool==='tascope'){tscKey=tscKey===t.key?null:t.key;tsc_on();haptic(c);return;}
  if(wrongTool(t)){haptic(c,.8,80);return;}
  if(t.type==='pbtn')pumpPress(t.key,t.b);
- else if(t.type==='head')SIM.set(S=>S.hk.thermo[t.id]=!S.hk.thermo[t.id]);
+ else if(t.type==='head'){HEADON[t.id]=false;SIM.set(S=>S.hk.thermo[t.id]=true);}
+ else if(t.type==='ran'&&!HEADON[t.id])HEADON[t.id]=true;
  else if(t.type==='hand')SIM.set(S=>S.fbh.hand[t.id]=!S.fbh.hand[t.id]);
  else return;update();vrDirty=true;haptic(c);}
 function tsc_on(){tsc=!!tscKey;vrDirty=true;}
@@ -1047,11 +1129,13 @@ function tsc_on(){tsc=!!tscKey;vrDirty=true;}
 function turn(t,amount){SIM.set(S=>{
  if(t.type==='stad')S[t.key].stad=Math.min(4,Math.max(0,S[t.key].stad+amount));
  if(t.type==='rlv')S.hk.rlv[t.id]=Math.min(4.5,Math.max(0,S.hk.rlv[t.id]+amount));
- if(t.type==='tm')S.fbh.tm[t.id]=Math.min(1,Math.max(0,S.fbh.tm[t.id]+amount*.5));
- if(t.type==='ran')S.hk.ran[t.id]=Math.min(8,Math.max(1,S.hk.ran[t.id]+amount));});
+ if(t.type==='tm')S.fbh.tm[t.id]=Math.min(1,Math.max(0,S.fbh.tm[t.id]+amount));
+ if(t.type==='ran')S.hk.ran[t.id]=Math.min(8,Math.max(1,S.hk.ran[t.id]+amount));
+ if(t.type==='head')S.hk.thermo[t.id]=amount>0;});
  update();vrDirty=true;}
-const STEP={stad:.1,rlv:.05,tm:.02,ran:.5};
-function grabStart(c){const h=c.userData.hit;if(!h)return;const t=h.object.userData.ctl;if(!t||!STEP[t.type])return;if(wrongTool(t)){haptic(c,.8,80);return;}
+const STEP={stad:.1,rlv:.05,tm:.02,ran:.5,head:1};
+const blocked=t=>t.type==='ran'&&HEADON[t.id]!==false;
+function grabStart(c){const h=c.userData.hit;if(!h)return;const t=h.object.userData.ctl;if(!t||!STEP[t.type])return;if(wrongTool(t)||blocked(t)){haptic(c,.8,80);return;}
  grab={t,c,q0:c.quaternion.clone(),last:0,acc:0};haptic(c,.3,30);}
 function twist(q0,q){const r=q0.clone().invert().multiply(q);return 2*Math.atan2(r.z,r.w);}
 function prepVR(){if(vrMerged)return;vrMerged=true;
@@ -1067,32 +1151,32 @@ renderer.xr.addEventListener('sessionstart',()=>{saved={p:camera.position.clone(
  controls.enabled=false;camera.position.set(0,0,0);camera.rotation.set(0,0,0);setTimeout(()=>goTo(0),300);showTool();update();drawMenu();drawTsc();vrDirty=true;});
 renderer.xr.addEventListener('sessionend',()=>{rig.position.set(0,0,0);rig.rotation.set(0,0,0);controls.enabled=true;if(AVATAR)AVATAR.visible=true;if(saved){camera.position.copy(saved.p);controls.target.copy(saved.t);clipH=saved.clip;applyVis();}});
 const vb=VRButton.createButton(renderer);vb.style.cssText+='position:fixed;top:10px;right:10px;bottom:auto;left:auto;width:auto;padding:8px 12px;z-index:5;font:600 13px Inter,system-ui,sans-serif';document.body.appendChild(vb);
-const _rc=new THREE.Raycaster(),_m=new THREE.Matrix4(),_v=new THREE.Vector3();let turnCD=0,adjCD=0,prevB={};
+const _rc=new THREE.Raycaster(),_m=new THREE.Matrix4(),_v=new THREE.Vector3();let turnCD=0,adjCD=0,prevB={},holdT=0;
 function btn(gp,i){return !!(gp.buttons[i]&&gp.buttons[i].pressed);}
-function vrTick(dt){updBody();
+function vrTick(dt){updBody();camera.getWorldPosition(_v);for(const m of TAGM){if(m.parent&&m.parent.visible!==false)m.lookAt(_v);}
  for(const c of ctrls){const src=c.userData.src;if(!src||!src.gamepad)continue;const gp=src.gamepad,ax=gp.axes,sx=ax[2]||0,sy=ax[3]||0,h=c.userData.hand;
   if(h==='left'){if(Math.hypot(sx,sy)>.2){camera.getWorldDirection(_v);_v.y=0;_v.normalize();const r=new THREE.Vector3(-_v.z,0,_v.x);rig.position.addScaledVector(_v,-sy*1.2*dt).addScaledVector(r,sx*1.2*dt);}
    const x=btn(gp,4),y=btn(gp,5);if(x&&!prevB.x)goTo(gIdx+1);if(y&&!prevB.y){menuOn=!menuOn;menu.m.visible=menuOn;}prevB.x=x;prevB.y=y;continue;}
   // rechte Hand: Strahl
   _m.identity().extractRotation(c.matrixWorld);_rc.ray.origin.setFromMatrixPosition(c.matrixWorld);_rc.ray.direction.set(0,0,-1).applyMatrix4(_m);_rc.far=6;
   const hit=_rc.intersectObjects(vrHits.filter(o=>o!==menu.m||menuOn),false).find(x=>{let o=x.object;if(o===menu.m)return true;while(o){if(!o.visible&&!o.userData.hitbox)return false;o=o.parent;}return true;});
-  c.userData.hit=hit||null;c.userData.line.scale.z=hit?hit.distance:3;c.userData.line.material.color.set(hit?0x7ddc8a:0xf2b632);
+  c.userData.hit=hit||null;c.userData.line.scale.z=hit?hit.distance:3;cursor.visible=!!hit;if(hit)cursor.position.copy(hit.point);if(hit&&hit.object.userData.menu)menuHoverAt(hit.uv);else if(menuHover>=0){menuHover=-1;drawMenu();}c.userData.line.material.color.set(hit?0x7ddc8a:0xf2b632);
   const a=btn(gp,4),b=btn(gp,5);if(a&&!prevB.a){const k=Object.keys(TOOLS);tool=k[(k.indexOf(tool)+1)%k.length];showTool();drawMenu();haptic(c,.2,20);}if(b&&!prevB.b){tagsOn=!tagsOn;ctrls.forEach(q=>q.userData.grip.traverse(o=>{if(o.userData.tag)o.visible=tagsOn;}));}prevB.a=a;prevB.b=b;
-  const t=hit&&hit.object.userData.ctl;turnCD-=dt;adjCD-=dt;
+  const t=hit&&hit.object.userData.ctl;turnCD-=dt;adjCD-=dt;if(Math.abs(sx)<=.5)holdT=0;
   if(grab){const ang=twist(grab.q0,c.quaternion);let d=ang-grab.last;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;grab.last=ang;
-   const per=grab.t.type==='ran'?Math.PI/6:2*Math.PI;grab.acc+=d/per*(grab.t.type==='ran'?1:1);   // + = gegen Uhrzeiger = öffnen
+   const per=grab.t.type==='ran'?Math.PI/9:grab.t.type==='tm'?Math.PI:Math.PI;grab.acc+=d/per*(grab.t.type==='ran'?1:1);   // + = gegen Uhrzeiger = öffnen
    const st=grab.t.type==='ran'?1:STEP[grab.t.type];if(Math.abs(grab.acc)>=st){const n=Math.trunc(grab.acc/st);turn(grab.t,n*STEP[grab.t.type]);grab.acc-=n*st;haptic(c,.15,10);}}
-  else if(t&&STEP[t.type]&&Math.abs(sx)>.6){if(adjCD<=0&&!wrongTool(t)){turn(t,(sx>0?-1:1)*STEP[t.type]);adjCD=.2;haptic(c,.15,10);}}   // Stick rechts = Uhrzeigersinn = schliessen
+  else if(t&&STEP[t.type]&&Math.abs(sx)>.5){holdT+=dt;if(adjCD<=0&&!wrongTool(t)&&!blocked(t)){const f=t.type==='ran'||t.type==='head'?1:(holdT>1.2?4:holdT>.5?2:1);turn(t,(sx>0?-1:1)*STEP[t.type]*f);adjCD=t.type==='ran'?.18:.07;haptic(c,.12,8);}}   // Stick rechts = Uhrzeigersinn = schliessen
   else if(Math.abs(sx)>.7&&turnCD<=0){camera.getWorldPosition(_v);const before=_v.clone();rig.rotation.y-=Math.sign(sx)*Math.PI/6;rig.updateMatrixWorld(true);camera.updateMatrixWorld(true);camera.getWorldPosition(_v);rig.position.add(before.sub(_v).setY(0));turnCD=.35;}
   // Info-Schild
   if(t){const s=SIM.S();let A='',B='',hint=wrongTool(t)?'→ '+wrongTool(t)+' wählen':'';
    const hi=id=>R.hk.items.find(x=>x.id===id),fi=id=>R.fbh.items.find(x=>x.id===id),ok=i=>Math.abs(i.dev)<=.1?' ✓':'';
    if(t.type==='pbtn'){A='ALPHA2 · '+s[t.key].mode;B='Taste '+(t.b==='UP'?'▲':t.b==='DN'?'▼':t.b==='FIX'?'I–III':t.b);}
-   if(t.type==='stad'){A='STAD '+(t.key==='hk'?'HK':'FBH')+' · '+fmt(s[t.key].stad)+' U';B=tscKey===t.key?fmt(R[t.key].Q,0)+' / '+fmt(SIM.groups[t.key].Qd,0)+' l/h':'TA-SCOPE: Trigger';if(tool!=='tascope'&&tool!=='hand')hint='→ Hand oder TA-SCOPE';}
-   if(t.type==='ran'){const i=hi(t.id);A=t.id+' · RA-N '+ranTxt(s.hk.ran[t.id]);B=fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2)+' l/min'+ok(i);}
-   if(t.type==='rlv'){const i=hi(t.id);A=t.id+' · RLV '+fmt(s.hk.rlv[t.id],2)+' U';B=fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2)+' l/min'+ok(i);}
-   if(t.type==='head'){A=t.id+' Thermostat';B=s.hk.thermo[t.id]?'offen':'zu';}
-   if(t.type==='tm'){const i=fi(t.id);A=t.id+' TopMeter';B=fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2)+' l/min'+ok(i);}
+   if(t.type==='stad'){A='STAD '+(t.key==='hk'?'HK':'FBH')+' · '+fmt(s[t.key].stad)+' U';B=tscKey===t.key?fmt(R[t.key].Q,0)+' l/h':'TA-SCOPE: Trigger';if(tool!=='tascope'&&tool!=='hand')hint='→ Hand oder TA-SCOPE';}
+   if(t.type==='ran'){const i=hi(t.id);A=t.id+' · RA-N '+ranTxt(s.hk.ran[t.id]);B=fmt(i.ist/60,2)+' l/min';if(!hint)hint=HEADON[t.id]!==false?'Kopf zuerst abnehmen':'Trigger: Kopf aufsetzen';}
+   if(t.type==='rlv'){const i=hi(t.id);A=t.id+' · RLV '+fmt(s.hk.rlv[t.id],2)+' U';B=fmt(i.ist/60,2)+' l/min';}
+   if(t.type==='head'){A=t.id+' Thermostatkopf';B=s.hk.thermo[t.id]?'offen':'zu';if(!hint)hint='Trigger: abnehmen · drehen: auf/zu';}
+   if(t.type==='tm'){const i=fi(t.id);A=t.id+' TopMeter';B=fmt(i.ist/60,2)+' l/min';}
    if(t.type==='tool'){A='Werkzeug';B=TOOLS[t.t];hint='';}
    if(t.type==='hand'){A=t.id+' Handrad';B=s.fbh.hand[t.id]?'offen':'zu';}
    if(A){const key=A+B+hint;if(tip.k!==key){drawTip(A,B,hint);tip.k=key;}tip.m.visible=true;tip.m.position.copy(hit.point).add(new THREE.Vector3(0,.12,0));tip.m.lookAt(renderer.xr.getCamera().getWorldPosition(_v));}else tip.m.visible=false;}
@@ -1112,6 +1196,7 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
 renderer.setAnimationLoop(()=>{
  if(tween.on){const k=Math.min(1,(performance.now()-tween.t0)/900);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   controls.target.lerpVectors(tween.fromT,tween.toT,e);camera.position.lerpVectors(tween.fromC,tween.toC,e);if(k>=1)tween.on=false;}
+ updHoses();
  if(renderer.xr.isPresenting){const now=performance.now();vrTick(Math.min(.05,(now-(window._lt||now))/1000));window._lt=now;renderer.render(scene,camera);return;}
  controls.update();
  for(const l of labels){const p=new THREE.Vector3();l.getWorldPosition(p);l.visible=vis.labels&&vis.heizung&&(clipH===null||p.y<clipH)&&p.distanceTo(camera.position)<16;}

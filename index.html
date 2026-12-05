@@ -53,7 +53,11 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 #ctl,#tab{position:fixed;background:var(--panel);border-radius:12px;padding:12px 14px;display:none;overflow:auto}
 #ctl{right:10px;top:78px;width:min(360px,calc(100% - 20px));max-height:calc(100% - 250px)}
 #tab{left:10px;top:78px;width:min(440px,calc(100% - 20px));max-height:calc(100% - 250px)}
-#ctl.on,#tab.on{display:block}
+#ctl.on,#tab.on,#vrp.on{display:block}
+#vrp{position:fixed;left:10px;top:78px;width:min(860px,calc(100% - 20px));max-height:calc(100% - 250px);overflow:auto;background:var(--panel);border-radius:12px;padding:12px 14px;display:none}
+#vrc{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:10px;align-items:start}
+#vrc canvas{width:100%;height:auto;border-radius:10px;cursor:pointer}
+@media(max-width:600px){#vrc{grid-template-columns:minmax(0,1fr)}#vrp{top:56px}}
 #ctl h2,#tab h2{font-size:15px;margin:0 0 2px;padding-right:30px}
 .sub{color:var(--mute);font-size:12px;margin:0 0 8px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
@@ -76,7 +80,7 @@ input[type=range]{width:100%;accent-color:#f2b632;height:28px}
 </style>
 <div id="app"></div>
 <div id="top">
-  <div id="title"><h1>EFH Heizungsbaustelle · Modellentwurf 7 · Simulation + VR</h1>
+  <div id="title"><h1>EFH Heizungsbaustelle · Modellentwurf 8 · Simulation + VR</h1>
   <p>Pumpen, STAD, Heizkörperventile und FBH-Verteiler antippen zum Einstellen. «Tablet» zeigt Kennlinie und Abgleich. <span id="load">Lade Modell …</span></p></div>
 </div>
 <div id="info"><button class="x" id="ix" aria-label="Schliessen">✕</button><h2 id="ih"></h2><div class="k" id="ik"></div><p id="ip"></p></div>
@@ -148,8 +152,16 @@ input[type=range]{width:100%;accent-color:#f2b632;height:28px}
     <li>TopMeter mit l/min-Skala, Durchflussanzeige an jedem Heizkörper, Soll-Blätter an der Wand</li>
     <li>Aufgabenliste mit Häkchen</li>
   </ul>
+  <h3>Runde 8</h3>
+  <ul>
+    <li>Toolbox: Aufgabe, Pläne (EG FBH, OG Heizkörper, Schema), Gehe zu nach Stockwerk</li>
+    <li>Handy in der Tasche: Pumpen- und Netzkennlinien, Volumenströme HK und FBH</li>
+    <li>Werkzeug aus der Tasche wählen; TopMeter mit Ring-Markierung; Symbole auf den Pumpentasten; Raum-Aufkleber am Verteiler</li>
+    <li>«VR-Vorschau» und «Gehe zu» auch am PC</li>
+  </ul>
 </div>
 <div id="ctl"><button class="x2" id="cx" aria-label="Schliessen">✕</button><div id="cb"></div></div>
+<div id="vrp"><button class="x2" id="vx" aria-label="Schliessen">✕</button><h2>VR-Vorschau</h2><p class="sub">So sehen Toolbox (linke Hand) und Handy (aus der Tasche) in der Brille aus. Klicken funktioniert wie der Trigger.</p><div id="vrc"></div></div>
 <div id="tab"><button class="x2" id="tx" aria-label="Schliessen">✕</button><div id="tbx"></div></div>
 <div id="bar">
   <div class="row" id="views"><b>Ansicht</b></div>
@@ -294,6 +306,14 @@ function gauge(p,face,r=.045,txt){const g=new THREE.Group();const d=new THREE.Me
 const CTL={pump:{},stad:{},head:{},float:{},hand:{},flow:{}};
 function ctl(o,c){o.traverse(m=>{if(m.isMesh)m.userData.ctl=c;});return o;}
 function canvasTex(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return {t,c,g};}
+// Symbole der Betriebsarten (Kennlinien-Piktogramme)
+function pumpIcon(c,id,x,y,col){c.save();c.strokeStyle=col;c.fillStyle=col;c.lineWidth=3;const w=30,h=16,L=x-w/2,T=y-h/2;
+ if(id==='UP'||id==='DN'){c.beginPath();if(id==='UP'){c.moveTo(x,T);c.lineTo(x+9,T+h);c.lineTo(x-9,T+h);}else{c.moveTo(x,T+h);c.lineTo(x+9,T);c.lineTo(x-9,T);}c.fill();c.restore();return;}
+ c.beginPath();c.moveTo(L,T-2);c.lineTo(L,T+h);c.lineTo(L+w,T+h);c.lineWidth=2;c.stroke();c.lineWidth=3;c.beginPath();
+ if(id==='PP'){c.moveTo(L+3,T+h-5);c.lineTo(L+w,T);}                // Proportionaldruck: steigende Gerade
+ if(id==='CP'){c.moveTo(L+3,T+3);c.lineTo(L+w,T+3);}                 // Konstantdruck: waagrechte Linie
+ if(id==='FIX'){c.moveTo(L+3,T);c.quadraticCurveTo(L+w*.7,T,L+w,T+h-2);} // feste Drehzahl: Pumpenkurve
+ c.stroke();c.restore();}
 function alpha2(type){
  const g=new THREE.Group();const cast=mat(0x2a2c2f,{roughness:.7,metalness:.3}),red=mat(0xc8201f,{roughness:.35}),face=mat(0x1f2226,{roughness:.4});
  const vol=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.075,28),cast);vol.rotation.z=Math.PI/2;g.add(vol);
@@ -315,7 +335,7 @@ function alpha2(type){
   c.textAlign='right';c.font='bold 30px monospace';c.fillText(Math.round(watt)+' W',234,94);
   for(let k=1;k<=3;k++){c.fillStyle=k<=stg?'#7dff9a':'#2a3a2e';c.fillRect(24+(k-1)*26,106,20,20-0);}
   c.fillStyle='#9aa3ab';c.font='15px Arial';c.textAlign='left';c.fillText(fam==='PP'?'Proportionaldruck':fam==='CP'?'Konstantdruck':'feste Drehzahl',110,124);
-  c.textAlign='center';c.font='bold 15px Arial';for(const [id,cx,cy] of BT){c.fillStyle=(id===fam)?'#ffb000':'#cfd4d8';c.fillText(id==='UP'?'▲':id==='DN'?'▼':id==='FIX'?'I–III':id,cx,cy-14);}
+  for(const [id,cx,cy] of BT){const col=(id===fam)?'#ffb000':'#cfd4d8';pumpIcon(c,id,cx,cy-20,col);}
   c.textAlign='left';tx.t.needsUpdate=true;
   for(const id of ['PP','CP','FIX'])btns[id].material.color.set(id===fam?0xffb000:0x8d949b);}
  draw('III',30);return {g,draw,btns};}
@@ -588,13 +608,15 @@ const circuits=SIM.FBH.map(f=>[f.id,f.name,f.lh/60]);
   const tm=new THREE.Mesh(new THREE.CylinderGeometry(.013,.013,.11,16),M.glass);tm.rotation.x=Math.PI/2;tm.position.set(XB,y,0.83);g.add(tm);
   {const sc=canvasTex(64,256);const c=sc.g;c.fillStyle='#f4f4f0';c.fillRect(0,0,64,256);c.fillStyle='#111';c.font='bold 22px Arial';c.textAlign='right';for(let l=1;l<=5;l++){const yy=256-(4+l/5*(256-8)*.82)-20;c.fillRect(40,yy,24,3);c.fillText(l,36,yy+8);}for(let l=.5;l<5;l+=1){const yy=256-(4+l/5*(256-8)*.82)-20;c.fillRect(50,yy,14,2);}
    sc.t.needsUpdate=true;const p=new THREE.Mesh(new THREE.PlaneGeometry(.024,.096),new THREE.MeshBasicMaterial({map:sc.t}));p.position.set(XB+.014,y,.828);p.rotation.set(Math.PI/2,-Math.PI/2,0);g.add(p);}
-  const fl=box(XB-.008,y-.008,0,XB+.008,y+.008,.012,M.redh);fl.position.z=0.79;g.add(fl);CTL.float[c[0]]=fl;
+  const fl=new THREE.Mesh(new THREE.CylinderGeometry(.0128,.0128,.0022,24),M.redh);fl.rotation.x=Math.PI/2;fl.position.set(XB,y,.79);g.add(fl);CTL.float[c[0]]=fl;
   const hb=box(XB-.04,y-.035,.76,XB+.03,y+.035,.92,new THREE.MeshBasicMaterial({visible:false}));hb.userData.hitbox=true;hb.userData.pend={type:'tm',id:c[0]};g.add(hb);
   const hb2=box(XB-.04,y+.0,.47,XB+.03,y+.07,.58,new THREE.MeshBasicMaterial({visible:false}));hb2.userData.hitbox=true;hb2.userData.pend={type:'hand',id:c[0]};g.add(hb2);g.add(cylZ(XB,y,0.885,0.9,.016,M.gfd));
   // Ventileinsatz vorne-oben am Rücklauf (frei zugänglich)
   g.add(cylZ(XB,y+.035,0.47,0.52,.010,M.chrome));const hd=cylZ(XB,y+.035,0.52,0.55,.022,mat(0x2a5bc4));g.add(hd);CTL.hand[c[0]]=hd;
   // Abgänge nach hinten und hinten runter
   g.add(pipe([[XB,y,0.75],[XR,y,0.75],[XR,y,-0.02]],.008,M.pex));
+  {const f=SIM.FBH.find(q=>q.id===c[0]);const st=canvasTex(192,96);const k=st.g;k.fillStyle='#fffbe0';k.fillRect(0,0,192,96);k.strokeStyle='#333';k.lineWidth=3;k.strokeRect(2,2,188,92);k.fillStyle='#111';k.textAlign='center';k.font='bold 34px Arial';k.fillText(c[0],96,38);k.font='bold 21px Arial';k.fillText(f.name.replace(' (Nass)','').replace(' (Trocken)','').slice(0,16),96,74);st.t.needsUpdate=true;
+   const sp=new THREE.Mesh(new THREE.PlaneGeometry(.06,.03),new THREE.MeshBasicMaterial({map:st.t}));sp.position.set(XR-.0095,y+.0175,.28);sp.rotation.set(Math.PI/2,-Math.PI/2,0);g.add(sp);}
   g.add(pipe([[XB,y+.035,0.45],[XR,y+.035,0.45],[XR,y+.035,-0.02]],.008,M.pex));
  });
  info(g,'FBH-Verteilerkasten EG (7 Kreise)','Neu · EG Reduit · antippen zum Einstellen','Zuleitung von unten mit Kugelhahn im Vor- und Rücklauf. Vorlauf-Balken oben mit TopMeter-Durchflussanzeigern (0–5 l/min, rote Marke = Schwimmer), Rücklauf-Balken unten mit blauen Handrädern zum Absperren der Kreise (keine Stellantriebe). Alle Kreis-Abgänge führen nach hinten und hinten runter, damit TopMeter und Ventile vorne frei zugänglich sind. Im Deckel hängt der Abgleichplan.');
@@ -883,27 +905,84 @@ const GOTO=[['Pumpe/STAD HK',GP(5.15,8.56,-2.8,-1,0)],['Pumpe/STAD FBH',GP(5.15,
  ['Wärmepumpe',GP(6.5,14.7,-0.6,0,-1)],['FBH-Verteiler',GP(8.35,6.67,0,1,0)],['Bodenaufbau',GP(6.5,8.4,0,0,1)],
  ['HK1',GP(6.0,1.05,2.8,0,-1)],['HK2',GP(8.25,2.4,2.8,1,0)],['HK3',GP(8.4,6.9,2.8,1,0)],['HK4',GP(8.25,9.6,2.8,1,0)],['HK5',GP(4.75,9.55,2.8,-1,0)],['HK6',GP(4.6,6.8,2.8,-1,0)],['HK7',GP(6.85,7.0,2.8,0,1)]];
 let gIdx=0,vrMerged=false,vrHits=[],saved=null,vrDirty=true,tool='hand',menuTab='task',menuOn=true,tagsOn=true,tscKey=null,grab=null;
-const TOOLS={hand:'Hand',inbus:'Inbusschlüssel',tascope:'TA-SCOPE'};
+const TOOLS={hand:'Hand',inbus:'Inbusschlüssel',tascope:'TA-SCOPE',phone:'Handy'};
 const NEED={stad:'hand',ran:'hand',tm:'hand',hand:'hand',head:'hand',pbtn:'hand',rlv:'inbus'};
-function goTo(i){gIdx=(i+GOTO.length)%GOTO.length;const {p,d}=GOTO[gIdx][1];rig.rotation.set(0,Math.atan2(-d[0],d[1]),0);
+function goTo(i){gIdx=(i+GOTO.length)%GOTO.length;const {p,d}=GOTO[gIdx][1];if(!renderer.xr.isPresenting){clipH=null;applyVis();setCutBtn();Object.assign(tween,{on:true,t0:performance.now(),fromT:controls.target.clone(),fromC:camera.position.clone(),toT:W(p[0]+d[0]*1.6,p[1]+d[1]*1.6,p[2]+1.1),toC:W(p[0]-d[0]*.3,p[1]-d[1]*.3,p[2]+1.65)});return;}rig.rotation.set(0,Math.atan2(-d[0],d[1]),0);
  const c=camera.position.clone();c.y=0;c.applyAxisAngle(new THREE.Vector3(0,1,0),rig.rotation.y);rig.position.copy(W(...p)).sub(c);vrDirty=true;}
 // ---- Canvas-Tafeln ----
 function panel(w,h,pw,ph){const t=canvasTex(w,h);const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:t.t,transparent:true,depthTest:false}));m.renderOrder=10;return {t,m,w,h};}
 function wrap(c,txt,x,y,maxW,lh){const words=String(txt).split(' ');let line='';for(const w of words){const t=line?line+' '+w:w;if(c.measureText(t).width>maxW&&line){c.fillText(line,x,y);y+=lh;line=w;}else line=t;}if(line)c.fillText(line,x,y);return y+lh;}
 const bg=(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='rgba(22,26,31,.94)';c.beginPath();c.roundRect(0,0,w,h,26);c.fill();};
-// Menü (linke Hand)
-const menu=panel(768,768,.24,.24);menu.m.userData.menu=true;let menuBtns=[];
-function drawMenu(){const c=menu.t.g;bg(c,768,768);menuBtns=[];
+// Toolbox (linke Hand): Aufgabe · Pläne · Gehe zu
+const menu=panel(1024,1024,.30,.30);menu.m.userData.menu=true;let menuBtns=[],planTab='eg';
+const fmtC=v=>fmt(v,2);
+function planXY(x0,y0,w,h,bx0,bx1,by0,by1){const s=Math.min(w/(bx1-bx0),h/(by1-by0));return {s,P:(x,y)=>[x0+(x-bx0)*s,y0+(by1-y)*s]};}
+function rectP(c,P,x0,y0,x1,y1){const [a,b]=P(x0,y1),[d,e]=P(x1,y0);return [a,b,d-a,e-b];}
+const EGZ={K1:[[3.9,7.89,6.5,11.6]],K2:[[6.5,7.89,9.1,11.6]],K3:[[3.9,.4,6.77,4.75]],K4:[[6.97,.4,9.1,4.75]],K5:[[.4,.4,3.5,4.6]],K6:[[3.9,4.75,4.9,7.89],[8.1,5.86,9.1,7.76]],K7:[[4.97,6.06,6.52,7.76]]};
+const ZC=['#4f8fd8','#3fb08a','#d9a03a','#c4607a','#8e6fd0','#6aa0a8','#d07a3a'];
+function drawPlanEG(c,X,Y,W,H){const {s,P}=planXY(X,Y,W,H,.2,9.3,.2,11.8);
+ c.fillStyle='#e9e6df';c.fillRect(...rectP(c,P,.4,.4,9.1,4.6));c.fillRect(...rectP(c,P,3.9,.4,9.1,11.6));
+ SIM.FBH.forEach((f,i)=>{c.fillStyle=ZC[i]+'cc';for(const z of EGZ[f.id])c.fillRect(...rectP(c,P,...z));});
+ c.fillStyle='#b9b4aa';c.fillRect(...rectP(c,P,4.91,4.75,8.13,5.66));
+ c.strokeStyle='#111';c.lineWidth=4;c.strokeRect(...rectP(c,P,.4,.4,3.5,4.6));c.strokeRect(...rectP(c,P,3.9,.4,9.1,11.6));
+ const [vx,vy]=P(8.95,6.7);c.fillStyle='#e0352b';c.fillRect(vx-8,vy-26,14,52);c.fillStyle='#111';c.font='bold 20px Arial';c.textAlign='right';c.fillText('Verteiler',vx-12,vy+6);c.textAlign='center';
+ SIM.FBH.forEach(f=>{const z=EGZ[f.id][0];const [cx,cy]=P((z[0]+z[2])/2,(z[1]+z[3])/2);c.fillStyle='#111';c.font='bold 26px Arial';c.fillText(f.id,cx,cy+8);});c.textAlign='left';}
+function drawPlanOG(c,X,Y,W,H){const {s,P}=planXY(X,Y,W,H,3.7,9.3,.2,11.8);
+ c.fillStyle='#e9e6df';c.fillRect(...rectP(c,P,3.9,.4,9.1,11.6));c.fillStyle='#b9b4aa';c.fillRect(...rectP(c,P,4.91,4.75,8.13,5.66));
+ c.strokeStyle='#111';c.lineWidth=4;c.strokeRect(...rectP(c,P,3.9,.4,9.1,11.6));c.lineWidth=2;
+ for(const r of [[3.9,.4,9.1,4.6],[5.02,5.86,7.98,7.76],[8.1,5.86,9.1,7.76],[3.9,5.66,4.9,7.89],[3.9,7.89,9.1,11.6]])c.strokeRect(...rectP(c,P,...r));
+ const HKP={HK1:[5.69,.25,6.29,.4],HK2:[8.94,1.6,9.1,3.2],HK3:[8.94,6.3,9.1,7.5],HK4:[8.94,8.8,9.1,10.4],HK5:[3.9,8.74,4.06,10.34],HK6:[3.9,6.2,4.06,7.4],HK7:[6.6,7.6,7.1,7.76]};
+ c.font='bold 22px Arial';c.textAlign='center';
+ for(const [id,r] of Object.entries(HKP)){c.fillStyle='#e0352b';c.fillRect(...rectP(c,P,...r));const [cx,cy]=P((r[0]+r[2])/2,(r[1]+r[3])/2);c.fillStyle='#111';
+  const dx=r[0]>8?-34:r[0]<4.1?36:0,dy=id==='HK1'?-22:id==='HK7'?26:0;c.fillText(id,cx+dx,cy+dy+8);}c.textAlign='left';}
+function drawSchema(c,X,Y,W,H){const S=SIM.groups;c.lineWidth=5;
+ const box=(x,y,w,h,t,col='#2c333b')=>{c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,10);c.fill();c.fillStyle='#eef2f5';c.font='bold 22px Arial';c.textAlign='center';t.split('\n').forEach((l,i)=>c.fillText(l,x+w/2,y+30+i*26));c.textAlign='left';};
+ const line=(pts,col)=>{c.strokeStyle=col;c.beginPath();c.moveTo(...pts[0]);pts.slice(1).forEach(p=>c.lineTo(...p));c.stroke();};
+ box(X+10,Y+250,150,90,'Wärme-\npumpe','#4a5057');box(X+230,Y+220,130,150,'Speicher\n300 l','#4a5057');
+ line([[X+160,Y+275],[X+230,Y+275]],'#d7261e');line([[X+160,Y+315],[X+230,Y+315]],'#2363c9');
+ line([[X+360,Y+250],[X+420,Y+250],[X+420,Y+90],[X+500,Y+90]],'#d7261e');line([[X+360,Y+340],[X+440,Y+340],[X+440,Y+120],[X+500,Y+120]],'#2363c9');
+ line([[X+420,Y+250],[X+420,Y+420],[X+500,Y+420]],'#d7261e');line([[X+440,Y+340],[X+440,Y+450],[X+500,Y+450]],'#2363c9');
+ box(X+500,Y+40,W-510,170,'Gruppe 1 · FBH (Mischer)\nALPHA2 25-40 → CP1\nSTAD DN 20: '+fmt(S.fbh.Qd,0)+' l/h\n= '+fmtC(S.fbh.Qd/60)+' l/min','#2f4f3a');
+ box(X+500,Y+370,W-510,170,'Gruppe 2 · Heizkörper\nALPHA2 25-60 → PP1\nSTAD DN 20: '+fmt(S.hk.Qd,0)+' l/h\n= '+fmtC(S.hk.Qd/60)+' l/min','#4f2f2f');
+ c.fillStyle='#a9b4bf';c.font='22px Arial';c.fillText('Gruppe 1 → FBH-Verteiler EG (7 Kreise)',X+500,Y+240);c.fillText('Gruppe 2 → HK1–HK7 im OG',X+500,Y+570);
+ c.fillText('STAD im Rücklauf, im Pumpenkreis. Mit TA-SCOPE messen.',X+10,Y+640);}
+function drawMenu(){const c=menu.t.g;bg(c,1024,1024);menuBtns=[];
  const btn=(x,y,w,h,txt,on,act,size=30)=>{c.fillStyle=on?'#f2b632':'#2c333b';c.beginPath();c.roundRect(x,y,w,h,14);c.fill();c.fillStyle=on?'#15191d':'#eef2f5';c.font='bold '+size+'px Arial';c.textAlign='center';c.fillText(txt,x+w/2,y+h/2+size*.36);c.textAlign='left';menuBtns.push({x,y,w,h,act});};
- [['task','Aufgabe'],['tool','Werkzeug'],['goto','Gehe zu']].forEach(([k,t],i)=>btn(18+i*246,18,232,72,t,menuTab===k,()=>{menuTab=k;},32));
- if(menuTab==='task'){c.fillStyle='#eef2f5';c.font='24px Arial';let y=wrap(c,AUFTRAG,28,128,712,30)+10;c.font='26px Arial';
-  for(const [t,ok] of tasks()){c.fillStyle=ok?'#7ddc8a':'#a9b4bf';c.font='bold 30px Arial';c.fillText(ok?'✓':'○',28,y);c.font='25px Arial';c.fillStyle='#eef2f5';y=wrap(c,t,72,y,670,30)+8;}
-  c.fillStyle='#ffcf5a';c.font='23px Arial';wrap(c,bauherr().replace(/<br>/g,' ').replace(/🧑 /g,''),28,Math.max(y+6,640),712,28);}
- if(menuTab==='tool'){Object.entries(TOOLS).forEach(([k,t],i)=>btn(40,130+i*150,688,120,t,tool===k,()=>{tool=k;showTool();},44));
-  c.fillStyle='#a9b4bf';c.font='24px Arial';c.fillText('A-Taste rechts: Werkzeug wechseln',40,610);}
- if(menuTab==='goto'){GOTO.forEach(([t],i)=>btn(18+(i%3)*246,118+Math.floor(i/3)*122,232,104,t,i===gIdx,()=>goTo(i),28));}
+ [['task','Aufgabe'],['plan','Pläne'],['goto','Gehe zu']].forEach(([k,t],i)=>btn(20+i*332,20,316,80,t,menuTab===k,()=>{menuTab=k;},36));
+ if(menuTab==='task'){c.fillStyle='#eef2f5';c.font='30px Arial';let y=wrap(c,AUFTRAG,32,160,960,38)+14;
+  for(const [t,ok] of tasks()){c.fillStyle=ok?'#7ddc8a':'#a9b4bf';c.font='bold 40px Arial';c.fillText(ok?'✓':'○',32,y);c.font='32px Arial';c.fillStyle='#eef2f5';y=wrap(c,t,92,y,900,38)+12;}
+  c.fillStyle='#ffcf5a';c.font='28px Arial';wrap(c,bauherr().replace(/<br>/g,' ').replace(/🧑 /g,''),32,Math.max(y+10,880),960,34);}
+ if(menuTab==='plan'){[['eg','EG · FBH'],['og','OG · Heizkörper'],['sch','Schema']].forEach(([k,t],i)=>btn(20+i*332,112,316,64,t,planTab===k,()=>{planTab=k;},28));
+  c.fillStyle='#f4f2ec';c.beginPath();c.roundRect(20,190,984,814,14);c.fill();c.fillStyle='#111';
+  if(planTab==='eg'){drawPlanEG(c,36,206,470,780);c.font='bold 26px Arial';c.fillText('Fussbodenheizung EG',530,240);c.font='22px Arial';c.fillStyle='#555';c.fillText('Kreis · Raum · Rohrlänge · Soll',530,272);
+   SIM.FBH.forEach((f,i)=>{const y=318+i*96;c.fillStyle=ZC[i];c.fillRect(530,y-26,22,70);c.fillStyle='#111';c.font='bold 26px Arial';c.fillText(f.id+'  '+f.name,564,y);c.font='24px Arial';c.fillText('ca. '+Math.round(f.L)+' m Metaplex 16',564,y+32);c.font='bold 26px Arial';c.fillText(fmtC(f.lh/60)+' l/min',830,y+32);});}
+  if(planTab==='og'){drawPlanOG(c,36,206,300,780);c.font='bold 26px Arial';c.fillText('Heizkörper OG · 50/40 °C',370,240);c.font='22px Arial';c.fillStyle='#555';c.fillText('HK · Raum · Soll · Voreinstellung',370,272);
+   SIM.HK.forEach((h,i)=>{const y=320+i*96;const r=KEY.hk.ran[h.id],l=KEY.hk.rlv[h.id];c.fillStyle='#111';c.font='bold 26px Arial';c.fillText(h.id+'  '+h.name,370,y);c.font='24px Arial';
+    c.fillText(fmtC(h.lh/60)+' l/min ('+fmt(h.lh,1)+' l/h)',370,y+32);c.font='bold 26px Arial';c.fillText('RA-N '+ranTxt(r)+(l<4.5?' · RLV '+fmt(l,2):''),720,y+32);});}
+  if(planTab==='sch'){drawSchema(c,36,206,960,780);}}
+ if(menuTab==='goto'){const grp=[['Keller',[0,1,2]],['Aussen',[3]],['EG',[4,5]],['OG',[6,7,8,9,10,11,12]]];let y=128;
+  for(const [t,ids] of grp){c.fillStyle='#a9b4bf';c.font='bold 28px Arial';c.fillText(t,32,y+28);y+=40;ids.forEach((id,k)=>btn(20+(k%4)*248,y+Math.floor(k/4)*104,236,92,GOTO[id][0],id===gIdx,()=>goTo(id),28));y+=Math.ceil(ids.length/4)*104+16;}}
  menu.t.t.needsUpdate=true;}
-function menuHit(uv){const x=uv.x*768,y=(1-uv.y)*768;const b=menuBtns.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);if(b){b.act();drawMenu();return true;}return false;}
+function menuHit(uv){const x=uv.x*1024,y=(1-uv.y)*1024;const b=menuBtns.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);if(b){b.act();drawMenu();return true;}return false;}
+// Handy (in der Tasche): Kennlinien · HK · FBH
+const phoneT=canvasTex(540,960);let phonePage=0;
+function miniChart(c,key,X,Y,W,H){const S=SIM.S(),r=R[key],g=SIM.groups[key];const qx=key==='hk'?.6:.8,hy=key==='hk'?6.5:4.5;const PX=q=>X+44+q/qx*(W-54),PY=h=>Y+H-30-h/hy*(H-44);
+ c.fillStyle='#10161b';c.fillRect(X,Y,W,H);c.strokeStyle='#39414a';c.lineWidth=1;for(let h=0;h<=hy;h+=1){c.beginPath();c.moveTo(PX(0),PY(h));c.lineTo(PX(qx),PY(h));c.stroke();c.fillStyle='#a9b4bf';c.font='16px Arial';c.fillText(h,X+18,PY(h)+5);}
+ c.fillText('H [m]',X+6,Y+16);c.fillText('Q [m³/h]',X+W-80,Y+H-6);
+ for(const m of SIM.MODES){const on=m===S[key].mode;if(!on)continue;c.strokeStyle='#f2b632';c.lineWidth=4;c.beginPath();SIM.curve(key,m,80).forEach((p,i)=>{if(p[0]>qx)return;i?c.lineTo(PX(p[0]),PY(p[1])):c.moveTo(PX(p[0]),PY(p[1]));});c.stroke();}
+ // Netzkennlinie: H = Hop·(Q/Qop)²
+ const Qop=r.Q/1000,Hop=r.Hm;if(Qop>0){c.strokeStyle='#7fd0ff';c.lineWidth=3;c.setLineDash([8,6]);c.beginPath();for(let i=0;i<=40;i++){const q=i/40*qx;const h=Hop*(q/Qop)**2;if(h>hy)break;i?c.lineTo(PX(q),PY(h)):c.moveTo(PX(q),PY(h));}c.stroke();c.setLineDash([]);}
+ c.strokeStyle='#7ddc8a';c.lineWidth=2;c.beginPath();c.moveTo(PX(g.Qd/1000),PY(0));c.lineTo(PX(g.Qd/1000),PY(hy));c.stroke();
+ c.fillStyle='#e0352b';c.beginPath();c.arc(PX(Math.min(qx,Qop)),PY(Math.min(hy,Hop)),9,0,7);c.fill();
+ c.fillStyle='#eef2f5';c.font='bold 22px Arial';c.fillText((key==='hk'?'Heizkörper':'FBH')+' · '+S[key].mode+' · '+fmt(r.Q,0)+' l/h · '+fmt(Hop,2)+' m',X+6,Y-10);}
+function drawPhone(){const c=phoneT.g;c.fillStyle='#0b0f13';c.fillRect(0,0,540,960);const tabs=['Kennlinien','Heizkörper','FBH'];
+ tabs.forEach((t,i)=>{c.fillStyle=i===phonePage?'#f2b632':'#2c333b';c.beginPath();c.roundRect(10+i*176,14,168,56,12);c.fill();c.fillStyle=i===phonePage?'#111':'#eef2f5';c.font='bold 24px Arial';c.textAlign='center';c.fillText(t,94+i*176,50);});c.textAlign='left';
+ if(phonePage===0){miniChart(c,'hk',14,130,512,360);miniChart(c,'fbh',14,560,512,360);c.fillStyle='#a9b4bf';c.font='18px Arial';c.fillText('orange: Pumpe · blau gestrichelt: Netzkennlinie · grün: Soll',14,946);}
+ else{const key=phonePage===1?'hk':'fbh';const r=R[key];c.fillStyle='#eef2f5';c.font='bold 28px Arial';c.fillText(key==='hk'?'Volumenströme Heizkörper':'Volumenströme FBH',20,118);c.font='20px Arial';c.fillStyle='#a9b4bf';c.fillText('Ist / Soll l/min',20,146);
+  r.items.forEach((i,k)=>{const y=200+k*104;const ok=Math.abs(i.dev)<=.1;c.fillStyle='#161d24';c.beginPath();c.roundRect(14,y-40,512,92,12);c.fill();
+   c.fillStyle='#eef2f5';c.font='bold 28px Arial';c.fillText(i.id,28,y);c.font='22px Arial';c.fillStyle='#a9b4bf';c.fillText(i.name.slice(0,22),110,y);
+   c.font='bold 32px monospace';c.fillStyle=!i.open?'#777':ok?'#7ddc8a':i.dev>0?'#ff8a7a':'#8ab8ff';c.fillText(fmtC(i.ist/60)+' / '+fmtC(i.soll/60),28,y+40);c.font='bold 26px Arial';c.fillText(i.open?(ok?'✓':fmt(i.dev*100,0)+' %'):'zu',420,y+40);});}
+ phoneT.t.needsUpdate=true;}
 // Info-Schild am Bauteil
 const tip=panel(512,170,.30,.10);tip.m.visible=false;scene.add(tip.m);
 function drawTip(a,b,hint){const c=tip.t.g;bg(c,512,170);c.fillStyle='#f2b632';c.font='bold 34px Arial';c.fillText(a,22,52);c.fillStyle='#eef2f5';c.font='bold 40px Arial';c.fillText(b||'',22,108);if(hint){c.fillStyle='#ff8a7a';c.font='bold 26px Arial';c.fillText(hint,22,150);}tip.t.t.needsUpdate=true;}
@@ -914,16 +993,19 @@ const tsDev=new THREE.Group();tsDev.add(new THREE.Mesh(new THREE.BoxGeometry(.06
 function drawTsc(){const c=tsT.g;c.fillStyle='#0d1b22';c.fillRect(0,0,256,256);c.fillStyle='#f2b632';c.font='bold 28px Arial';c.fillText('TA-SCOPE',20,40);
  if(tscKey){const r=R[tscKey],g=SIM.groups[tscKey];c.fillStyle='#eef2f5';c.font='22px Arial';c.fillText(tscKey==='hk'?'STAD Heizkörper':'STAD FBH',20,78);c.font='bold 34px Arial';c.fillText(fmt(r.Q,0)+' l/h',20,130);c.font='24px Arial';c.fillText('Δp '+fmt(r.stadDp/1000,1)+' kPa',20,170);c.fillStyle='#a9b4bf';c.fillText('Soll '+fmt(g.Qd,0)+' l/h',20,206);if(r.stadDp<3000){c.fillStyle='#ff8a7a';c.fillText('Δp zu klein!',20,240);}}
  else{c.fillStyle='#a9b4bf';c.font='24px Arial';c.fillText('An STAD zeigen',20,100);c.fillText('+ Trigger',20,134);}tsT.t.needsUpdate=true;}
-toolG.add(inbus,tsDev);
-function showTool(){inbus.visible=tool==='inbus';tsDev.visible=tool==='tascope';vrDirty=true;}
+const phoneDev=new THREE.Group();phoneDev.add(new THREE.Mesh(new THREE.BoxGeometry(.074,.008,.135),mat(0x15181b)));{const sc=new THREE.Mesh(new THREE.PlaneGeometry(.068,.121),new THREE.MeshBasicMaterial({map:phoneT.t}));sc.rotation.x=-Math.PI/2;sc.position.y=.0045;phoneDev.add(sc);}phoneDev.rotation.x=.9;phoneDev.position.set(0,.04,-.03);
+toolG.add(inbus,tsDev,phoneDev);
+function showTool(){inbus.visible=tool==='inbus';tsDev.visible=tool==='tascope';phoneDev.visible=tool==='phone';vrDirty=true;}
 // ---- Körper: Tasche + Schuhe (folgt dem Kopf) ----
-const body=new THREE.Group();rig.add(body);
+const body=new THREE.Group();rig.add(body);const BAGHITS=[];
 {const bagM=mat(0x2d2d2d,{roughness:.9}),acc=mat(0xe8762c),boot=mat(0x1c1c1c,{roughness:.55});
  const bagG=new THREE.Group();const bb=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.16,6,12),bagM);bb.rotation.z=Math.PI/2;bb.scale.set(1.1,1,.75);bagG.add(bb);
  const flap=new THREE.Mesh(new THREE.BoxGeometry(.25,.012,.11),acc);flap.position.y=.075;bagG.add(flap);
- const ib=inbus.clone();ib.position.set(-.07,.08,0);ib.rotation.x=-Math.PI/2;bagG.add(ib);
- const ts2=new THREE.Mesh(new THREE.BoxGeometry(.05,.1,.02),mat(0x34383d));ts2.position.set(0,.1,.01);bagG.add(ts2);
- const tab2=new THREE.Mesh(new THREE.BoxGeometry(.07,.11,.008),mat(0x15181b));tab2.position.set(.07,.1,-.01);bagG.add(tab2);
+ const ib=inbus.clone();ib.position.set(-.09,.08,0);ib.rotation.x=-Math.PI/2;bagG.add(ib);
+ const ts2=new THREE.Mesh(new THREE.BoxGeometry(.05,.1,.02),mat(0x34383d));ts2.position.set(-.02,.1,.01);bagG.add(ts2);
+ const ph2=new THREE.Mesh(new THREE.BoxGeometry(.06,.11,.008),mat(0x15181b));ph2.position.set(.05,.1,-.01);bagG.add(ph2);
+ const hd2=new THREE.Mesh(new THREE.SphereGeometry(.03,12,8),mat(0x6b6f73));hd2.position.set(.11,.09,0);bagG.add(hd2);
+ for(const [m,t] of [[ib,'inbus'],[ts2,'tascope'],[ph2,'phone'],[hd2,'hand']]){const hb=new THREE.Mesh(new THREE.BoxGeometry(.06,.14,.07),new THREE.MeshBasicMaterial({visible:false}));hb.position.copy(m.position);hb.userData.ctl={type:'tool',t};hb.userData.hitbox=true;bagG.add(hb);BAGHITS.push(hb);}
  bagG.position.set(-.2,0,.05);bagG.rotation.y=Math.PI/2;bagG.name='bag';body.add(bagG);
  const strap=seg([-.2,.1,.05],[.16,.55,0],.012,acc);strap.name='strap';body.add(strap);
  for(const s of [-1,1]){const b=new THREE.Mesh(new THREE.SphereGeometry(.07,16,10),boot);b.scale.set(.8,.55,1.6);b.position.set(s*.1,.04,-.06);body.add(b);
@@ -935,13 +1017,13 @@ let cmf=null;try{cmf=new XRControllerModelFactory();}catch(e){}
 function tag(txt,pos,anchor){const t=canvasTex(256,64);const c=t.g;c.fillStyle='rgba(22,26,31,.9)';c.beginPath();c.roundRect(0,0,256,64,14);c.fill();c.fillStyle='#f2b632';c.font='bold 30px Arial';c.textAlign='center';c.fillText(txt,128,43);t.t.needsUpdate=true;
  const g=new THREE.Group();const m=new THREE.Mesh(new THREE.PlaneGeometry(.05,.0125),new THREE.MeshBasicMaterial({map:t.t,transparent:true,depthTest:false}));m.renderOrder=11;m.position.set(...pos);g.add(m);
  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...anchor),new THREE.Vector3(...pos)]),new THREE.LineBasicMaterial({color:0xf2b632})));g.userData.tag=true;return g;}
-const TAGS={right:[['Drücken',[.0,-.045,-.07],[0,-.015,-.05]],['Greifen ⟲',[.06,-.04,.0],[.02,-.02,0]],['Einstellen / Drehen',[.0,.06,-.02],[-.005,.015,-.01]],['A Werkzeug',[.065,.03,.01],[.005,.012,.0]],['B Beschriftung',[.065,.05,-.03],[.01,.012,-.015]]],
+const TAGS={right:[['Drücken',[.0,-.045,-.07],[0,-.015,-.05]],['Greifen ⟲',[.06,-.04,.0],[.02,-.02,0]],['Einstellen / Drehen',[.0,.06,-.02],[-.005,.015,-.01]],['A Werkzeug ▶',[.065,.03,.01],[.005,.012,.0]],['B Beschriftung',[.065,.05,-.03],[.01,.012,-.015]]],
  left:[['Gehen',[.0,.06,-.02],[.005,.015,-.01]],['X Gehe zu ▶',[-.065,.03,.01],[-.005,.012,0]],['Y Menü',[-.065,.05,-.03],[-.01,.012,-.015]]]};
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);const g=renderer.xr.getControllerGrip(i);
  const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-1)]),new THREE.LineBasicMaterial({color:0xf2b632}));ln.scale.z=3;c.add(ln);c.userData.line=ln;
  c.addEventListener('connected',e=>{const h=e.data.handedness;c.userData.src=e.data;c.userData.hand=h;g.userData.hand=h;
   for(const [t,p,a] of TAGS[h]||[]){const tg=tag(t,p,a);g.add(tg);}
-  if(h==='left'){g.add(menu.m);menu.m.position.set(.0,.05,-.16);menu.m.rotation.set(-.75,0,0);ln.visible=false;}
+  if(h==='left'){g.add(menu.m);menu.m.position.set(.0,.07,-.19);menu.m.rotation.set(-.75,0,0);ln.visible=false;}
   if(h==='right'){g.add(toolG);toolG.position.set(0,-.02,-.05);}});
  c.addEventListener('selectstart',()=>{if(c.userData.hand==='right')trigger(c);});
  c.addEventListener('squeezestart',()=>{if(c.userData.hand==='right')grabStart(c);});c.addEventListener('squeezeend',()=>{grab=null;});
@@ -950,9 +1032,10 @@ const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i);const g=renderer.
 const right=()=>ctrls.find(c=>c.userData.hand==='right');
 function haptic(c,s=.4,d=40){const gp=c.userData.src&&c.userData.src.gamepad;if(gp&&gp.hapticActuators&&gp.hapticActuators[0])gp.hapticActuators[0].pulse(s,d);}
 function wrongTool(t){const need=NEED[t.type];if(t.type==='stad'&&tool==='tascope')return null;return need&&need!==tool?TOOLS[need]:null;}
-function trigger(c){const h=c.userData.hit;if(!h)return;
+function trigger(c){const h=c.userData.hit;if(tool==='phone'&&(!h||!h.object.userData.menu)&&!(h&&h.object.userData.ctl&&h.object.userData.ctl.type==='tool')){phonePage=(phonePage+1)%3;drawPhone();haptic(c,.2,20);return;}if(!h)return;
  if(h.object.userData.menu){if(menuHit(h.uv))haptic(c,.2,20);return;}
  const t=h.object.userData.ctl;if(!t)return;
+ if(t.type==='tool'){tool=t.t;showTool();haptic(c,.3,30);return;}
  if(t.type==='stad'&&tool==='tascope'){tscKey=tscKey===t.key?null:t.key;tsc_on();haptic(c);return;}
  if(wrongTool(t)){haptic(c,.8,80);return;}
  if(t.type==='pbtn')pumpPress(t.key,t.b);
@@ -978,7 +1061,7 @@ function prepVR(){if(vrMerged)return;vrMerged=true;
   const g=m.geometry;if(!g.index||m.material.map)return;const key=m.material.uuid+'|'+Object.keys(g.attributes).sort().join(',');
   const c=g.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld));if(!groupsM.has(key))groupsM.set(key,{mat:m.material,list:[],src:[]});const e=groupsM.get(key);e.list.push(c);e.src.push(m);});
  for(const e of groupsM.values()){if(e.list.length<2)continue;const geo=BGU.mergeGeometries(e.list,false);if(!geo)continue;root.add(new THREE.Mesh(geo,e.mat));e.src.forEach(s=>s.visible=false);}
- vrHits=[menu.m];root.traverse(m=>{if(m.isMesh&&m.userData.ctl)vrHits.push(m);});}
+ vrHits=[menu.m,...BAGHITS];root.traverse(m=>{if(m.isMesh&&m.userData.ctl)vrHits.push(m);});}
 if(AVATAR)AVATAR.traverse(m=>m.userData.noMerge=true);
 renderer.xr.addEventListener('sessionstart',()=>{saved={p:camera.position.clone(),t:controls.target.clone(),clip:clipH};clipH=null;applyVis();prepVR();if(AVATAR)AVATAR.visible=false;
  controls.enabled=false;camera.position.set(0,0,0);camera.rotation.set(0,0,0);setTimeout(()=>goTo(0),300);showTool();update();drawMenu();drawTsc();vrDirty=true;});
@@ -1010,10 +1093,18 @@ function vrTick(dt){updBody();
    if(t.type==='rlv'){const i=hi(t.id);A=t.id+' · RLV '+fmt(s.hk.rlv[t.id],2)+' U';B=fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2)+' l/min'+ok(i);}
    if(t.type==='head'){A=t.id+' Thermostat';B=s.hk.thermo[t.id]?'offen':'zu';}
    if(t.type==='tm'){const i=fi(t.id);A=t.id+' TopMeter';B=fmt(i.ist/60,2)+' / '+fmt(i.soll/60,2)+' l/min'+ok(i);}
+   if(t.type==='tool'){A='Werkzeug';B=TOOLS[t.t];hint='';}
    if(t.type==='hand'){A=t.id+' Handrad';B=s.fbh.hand[t.id]?'offen':'zu';}
    if(A){const key=A+B+hint;if(tip.k!==key){drawTip(A,B,hint);tip.k=key;}tip.m.visible=true;tip.m.position.copy(hit.point).add(new THREE.Vector3(0,.12,0));tip.m.lookAt(renderer.xr.getCamera().getWorldPosition(_v));}else tip.m.visible=false;}
   else tip.m.visible=false;}
- if(vrDirty){drawMenu();drawTsc();vrDirty=false;}}
+ if(vrDirty){drawMenu();drawTsc();drawPhone();vrDirty=false;}}
+// ---- VR-Vorschau am PC ----
+{const vrc=document.getElementById('vrc');vrc.appendChild(menu.t.c);vrc.appendChild(phoneT.c);
+ menu.t.c.onclick=e=>{const r=menu.t.c.getBoundingClientRect();menuHit({x:(e.clientX-r.left)/r.width,y:1-(e.clientY-r.top)/r.height});};
+ phoneT.c.onclick=e=>{const r=phoneT.c.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*540,y=(e.clientY-r.top)/r.height*960;if(y<80){phonePage=Math.min(2,Math.floor((x-10)/176));}else phonePage=(phonePage+1)%3;drawPhone();};
+ const b=document.createElement('button');b.textContent='🥽 VR-Vorschau';b.onclick=()=>{const on=document.getElementById('vrp').classList.toggle('on');if(on){document.getElementById('tab').classList.remove('on');document.getElementById('chg').classList.remove('on');drawMenu();drawPhone();}};vrow.insertBefore(b,vrow.children[2]);
+ document.getElementById('vx').onclick=()=>document.getElementById('vrp').classList.remove('on');
+ const _u=update;update=function(k){_u(k);if(document.getElementById('vrp').classList.contains('on')){drawMenu();drawPhone();}};}
 
 // ---------- loop ----------
 camera.position.copy(W(-9,-13,13));controls.target.copy(W(6.5,6,0));controls.update();setCutBtn();applyVis();
